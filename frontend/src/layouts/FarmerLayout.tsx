@@ -45,20 +45,20 @@ export const FarmerLayout: React.FC = () => {
 
   // Desktop & Tablet Sidebar items (Image A)
   const navItems = [
-    { path: '/farmer', labelKey: 'nav.home', icon: Home },
-    { path: '/farmer/schemes', labelKey: 'nav.schemes', icon: Layers },
-    { path: '/farmer/loan-verify', labelKey: 'nav.loan', icon: Landmark },
-    { path: '/farmer/msp-verify', labelKey: 'nav.msp', icon: Coins },
-    { path: '/farmer/mandi', labelKey: 'nav.mandi', icon: TrendingUp },
-    { path: '/farmer/weather', labelKey: 'nav.weather', icon: CloudSun },
-    { path: '/farmer/offices', labelKey: 'nav.offices', icon: MapPin },
-    { path: '/farmer/contact', labelKey: 'nav.contact', icon: PhoneCall },
-    { path: '/farmer/insurance-verify', labelKey: 'nav.insurance', icon: ShieldCheck },
-    { path: '/farmer/assistant', labelKey: 'nav.assistant', icon: Bot, highlight: true },
-    { path: '/farmer/documents', labelKey: 'nav.documents', icon: FolderLock },
-    { path: '/farmer/grievance', labelKey: 'nav.grievances', icon: HelpCircle },
-    { path: '/farmer/reports', labelKey: 'nav.reports', icon: FileText },
-    { path: '/farmer/profile', labelKey: 'nav.profile', icon: User },
+    { path: '/farmer', labelKey: 'nav.home', defaultLabel: 'Home', icon: Home },
+    { path: '/farmer/schemes', labelKey: 'nav.schemes', defaultLabel: 'My Schemes', icon: Layers },
+    { path: '/farmer/loan-verify', labelKey: 'nav.loan', defaultLabel: 'My Loan', icon: Landmark },
+    { path: '/farmer/msp-verify', labelKey: 'nav.msp', defaultLabel: 'MSP Payments', icon: Coins },
+    { path: '/farmer/mandi', labelKey: 'nav.mandi', defaultLabel: 'Mandi Prices', icon: TrendingUp },
+    { path: '/farmer/weather', labelKey: 'nav.weather', defaultLabel: 'Weather Alerts', icon: CloudSun },
+    { path: '/farmer/offices', labelKey: 'nav.offices', defaultLabel: 'Nearby Offices', icon: MapPin },
+    { path: '/farmer/contact', labelKey: 'nav.contact', defaultLabel: 'Contact Us', icon: PhoneCall },
+    { path: '/farmer/insurance-verify', labelKey: 'nav.insurance', defaultLabel: 'Crop Insurance', icon: ShieldCheck },
+    { path: '/farmer/assistant', labelKey: 'nav.assistant', defaultLabel: 'AI Assistant', icon: Bot, highlight: true },
+    { path: '/farmer/documents', labelKey: 'nav.documents', defaultLabel: 'My Documents', icon: FolderLock },
+    { path: '/farmer/grievance', labelKey: 'nav.grievances', defaultLabel: 'Grievances', icon: HelpCircle },
+    { path: '/farmer/reports', labelKey: 'nav.reports', defaultLabel: 'My Reports', icon: FileText },
+    { path: '/farmer/profile', labelKey: 'nav.profile', defaultLabel: 'Profile', icon: User },
   ];
 
   // Mobile Bottom Tab Bar: Exactly 5 items matching Image B
@@ -125,7 +125,7 @@ export const FarmerLayout: React.FC = () => {
                   }`}
                 >
                   <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-forest' : 'text-white/80'}`} strokeWidth={isActive ? 2.2 : 1.75} />
-                  <span className="truncate">{t(item.labelKey)}</span>
+                  <span className="truncate">{t(item.labelKey, { defaultValue: item.defaultLabel })}</span>
                   {item.highlight && !isActive && (
                     <span className="ml-auto text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-full bg-olive text-white">
                       AI
@@ -190,7 +190,7 @@ export const FarmerLayout: React.FC = () => {
               <span className="text-xl">👋</span>
             </h1>
             <p className="text-xs text-muted font-medium mt-0.5">
-              {t('home.summary_sub')}
+              {t('home.summary_sub', { defaultValue: "Here's your agricultural benefit summary" })}
             </p>
           </div>
 

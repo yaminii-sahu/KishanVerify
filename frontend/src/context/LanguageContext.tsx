@@ -85,6 +85,10 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (i18n.exists(nsKey, options)) {
         return String(i18nTranslate(nsKey, options));
       }
+      const resDirect = i18nTranslate(nsKey, { ...options, defaultValue: '' });
+      if (resDirect && resDirect !== nsKey && resDirect !== rest) {
+        return String(resDirect);
+      }
     }
 
     // 3. Default common namespace
@@ -93,7 +97,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return String(i18nTranslate(commonKey, options));
     }
 
-    return String(i18nTranslate(key, { ...options, defaultValue: key }) || key);
+    return String(i18nTranslate(key, { ...options, defaultValue: options?.defaultValue ?? key }) || options?.defaultValue || key);
   };
 
   const formatCurrency = (amount: number | null | undefined): string => {
