@@ -32,6 +32,7 @@ class Farmer(Base):
     name = Column(String(100), nullable=False)
     name_hi = Column(String(100), nullable=True)
     phone = Column(String(20), nullable=False)
+    preferred_language = Column(String(20), default="hi")
     village = Column(String(100), nullable=False)
     district = Column(String(100), nullable=False) # e.g. "Durg"
     state = Column(String(100), nullable=False) # e.g. "Chhattisgarh"
@@ -41,6 +42,10 @@ class Farmer(Base):
     bank_name = Column(String(100), nullable=False)
     account_number_masked = Column(String(50), nullable=False) # "SBIN*******1234"
     kcc_active = Column(Boolean, default=True)
+    aadhaar_last4 = Column(String(4), nullable=True) # e.g. "8921"
+    pan_masked = Column(String(10), nullable=True) # e.g. "ABCDE****F"
+    aadhaar_status = Column(String(30), default="not_verified") # "self_declared", "verified", "not_verified"
+    pan_status = Column(String(30), default="not_verified") # "self_declared", "verified", "not_verified"
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     loans = relationship("Loan", back_populates="farmer", cascade="all, delete-orphan")
@@ -48,6 +53,105 @@ class Farmer(Base):
     insurance_records = relationship("InsuranceRecord", back_populates="farmer", cascade="all, delete-orphan")
     grievances = relationship("Grievance", back_populates="farmer", cascade="all, delete-orphan")
     reports = relationship("Report", back_populates="farmer", cascade="all, delete-orphan")
+    land_parcels = relationship("LandParcel", back_populates="farmer", cascade="all, delete-orphan", order_by="LandParcel.id.asc()")
+    bank_accounts = relationship("BankAccount", back_populates="farmer", cascade="all, delete-orphan", order_by="BankAccount.id.asc()")
+    loan_applications = relationship("LoanApplication", back_populates="farmer", cascade="all, delete-orphan", order_by="LoanApplication.id.desc()")
+
+class LandParcel(Base):
+    __tablename__ = "land_parcels"
+
+    id = Column(Integer, primary_key=True, index=True)
+    parcel_ref = Column(String(50), unique=True, index=True, nullable=False) # e.g. "PRCL-101"
+    farmer_id = Column(Integer, ForeignKey("farmers.id"), nullable=False)
+    label = Column(String(100), nullable=False) # e.g. "North Field", "Patan Plot A"
+    khasra_numbers = Column(JSON, default=list) # e.g. ["142/1", "142/2"]
+    area = Column(Float, nullable=False) # Numeric land area
+    area_unit = Column(String(20), default="acres") # "acres" or "hectares"
+    village = Column(String(100), nullable=False)
+    tehsil = Column(String(100), nullable=True)
+    district = Column(String(100), nullable=False)
+    state = Column(String(100), nullable=False)
+    ownership_type = Column(String(50), default="owned") # "owned", "tenant-rented", "sharecropper", "leased-in", "family-joint", "government-leased", "other"
+    ownership_other_text = Column(String(100), nullable=True)
+    landlord_name = Column(String(100), nullable=True)
+    lease_start_date = Column(String(50), nullable=True)
+    lease_end_date = Column(String(50), nullable=True)
+    lease_rent_amount = Column(Float, nullable=True)
+    irrigation_type = Column(String(50), default="rainfed") # "rainfed", "canal", "borewell", "other"
+    soil_type = Column(String(50), nullable=True) # "Black Clay", "Alluvial Loam", etc.
+    linked_doc_uuids = Column(JSON, default=list) # e.g. ["DOC-1234"]
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+    farmer = relationship("Farmer", back_populates="land_parcels")
+    crops = relationship("CropEntry", back_populates="land_parcel", cascade="all, delete-orphan", order_by="CropEntry.id.desc()")
+
+class CropEntry(Base):
+    __tablename__ = "crop_entries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    crop_entry_ref = Column(String(50), unique=True, index=True, nullable=False) # e.g. "CRP-2024-01"
+    land_parcel_id = Column(Integer, ForeignKey("land_parcels.id"), nullable=False)
+    crop = Column(String(50), nullable=False)
+    variety = Column(String(100), nullable=True) # e.g. "Swarna (MTU 7029)"
+    season = Column(String(20), default="kharif") # "kharif", "rabi", "zaid"
+    year = Column(String(10), default="2024")
+    sown_area = Column(Float, nullable=False)
+    sowing_date = Column(String(50), nullable=True)
+    expected_harvest_date = Column(String(50), nullable=True)
+    status = Column(String(50), default="Growing") # "Sown", "Growing", "Harvested", "Damaged"
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+    land_parcel = relationship("LandParcel", back_populates="crops")
+
+class BankAccount(Base):
+    __tablename__ = "bank_accounts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    account_ref = Column(String(50), unique=True, index=True, nullable=False) # e.g. "ACC-01"
+    farmer_id = Column(Integer, ForeignKey("farmers.id"), nullable=False)
+    bank_name = Column(String(100), nullable=False)
+    branch = Column(String(100), nullable=False)
+    ifsc = Column(String(20), nullable=False)
+    account_last4 = Column(String(4), nullable=False) # Last 4 digits only
+    account_type = Column(String(50), default="savings") # "savings", "KCC", "crop-loan", "other"
+    is_primary = Column(Boolean, default=False)
+    verification_status = Column(String(50), default="self-declared") # "self-declared", "verified", "not-verified"
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+    farmer = relationship("Farmer", back_populates="bank_accounts")
+
+class LoanApplication(Base):
+    __tablename__ = "loan_applications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    application_ref = Column(String(50), unique=True, index=True, nullable=False) # e.g. "APP-LN-2025-01"
+    farmer_id = Column(Integer, ForeignKey("farmers.id"), nullable=False)
+    product_code = Column(String(50), nullable=False) # e.g. "KCC_CROP_LOAN"
+    requested_amount = Column(Float, nullable=False)
+    land_parcel_id = Column(Integer, ForeignKey("land_parcels.id"), nullable=True)
+    bank_account_id = Column(Integer, ForeignKey("bank_accounts.id"), nullable=True)
+    status = Column(String(50), default="Applied") # "Applied", "Under review", "Sanctioned", "Disbursed", "Not sanctioned", "On hold", "Withdrawn"
+    status_date = Column(String(50), nullable=False)
+    applied_date = Column(String(50), nullable=False)
+    reason_codes = Column(JSON, default=list)
+    reasons = Column(JSON, default=list)
+    missing_documents = Column(JSON, default=list)
+    bank_notes = Column(Text, nullable=True)
+    events = Column(JSON, default=list)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+    farmer = relationship("Farmer", back_populates="loan_applications")
+
+class ProfileAuditLog(Base):
+    __tablename__ = "profile_audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    farmer_id = Column(String(50), index=True, nullable=False)
+    action = Column(String(50), nullable=False)
+    entity_type = Column(String(50), nullable=False)
+    entity_id = Column(String(50), nullable=True)
+    changes = Column(JSON, nullable=True)
+    timestamp = Column(DateTime, default=datetime.datetime.utcnow)
 
 class Loan(Base):
     __tablename__ = "loans"
@@ -70,6 +174,8 @@ class Loan(Base):
     reason_codes = Column(JSON, default=list) # e.g. ["DISBURSEMENT_MISMATCH"]
     last_verified_at = Column(String(50), nullable=True)
     sanction_doc_name = Column(String(200), nullable=True)
+    land_parcel_id = Column(Integer, ForeignKey("land_parcels.id"), nullable=True)
+    bank_account_id = Column(Integer, ForeignKey("bank_accounts.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     farmer = relationship("Farmer", back_populates="loans")
@@ -146,6 +252,8 @@ class MSPRecord(Base):
     payment_date = Column(String(50), nullable=False)
     reasons = Column(JSON, default=list)
     adjustments = Column(JSON, default=list)
+    land_parcel_id = Column(Integer, ForeignKey("land_parcels.id"), nullable=True)
+    bank_account_id = Column(Integer, ForeignKey("bank_accounts.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     farmer = relationship("Farmer", back_populates="msp_records")
@@ -212,6 +320,8 @@ class InsuranceRecord(Base):
     filing_date = Column(String(50), nullable=False)
     last_status_date = Column(String(50), default="2024-11-05")
     reasons = Column(JSON, default=list)
+    land_parcel_id = Column(Integer, ForeignKey("land_parcels.id"), nullable=True)
+    bank_account_id = Column(Integer, ForeignKey("bank_accounts.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     farmer = relationship("Farmer", back_populates="insurance_records")
@@ -267,14 +377,37 @@ class Grievance(Base):
     grievance_ref = Column(String(50), unique=True, index=True, nullable=False)
     farmer_id = Column(Integer, ForeignKey("farmers.id"), nullable=False)
     farmer_name = Column(String(100), nullable=False)
+    bank_name = Column(String(100), default="Unassigned", nullable=False)
+    bank_id = Column(String(50), nullable=True)
+    record_type = Column(String(50), nullable=True) # "Loan", "MSP", "Insurance", "Scheme", "General"
+    record_ref = Column(String(50), nullable=True)
+    account_last4 = Column(String(10), nullable=True)
+    difference_amount = Column(Float, default=0.0)
+    category = Column(String(100), default="Loan Discrepancy")
     issue_type = Column(String(100), nullable=False) # "Loan Discrepancy", "MSP Payment Delay", etc.
-    description = Column(String(500), nullable=False)
-    status = Column(String(50), default="Open") # "Open", "In Progress", "Resolved", "Escalated"
+    description = Column(String(1000), nullable=False)
+    status = Column(String(50), default="Raised") # "Raised", "Open", "In Progress", "Resolved", "Escalated"
     attachment_name = Column(String(200), nullable=True)
     resolution_notes = Column(Text, nullable=True)
+    timeline = Column(JSON, default=list)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     farmer = relationship("Farmer", back_populates="grievances")
+    events = relationship("GrievanceEvent", back_populates="grievance", cascade="all, delete-orphan", order_by="GrievanceEvent.id.asc()")
+
+class GrievanceEvent(Base):
+    __tablename__ = "grievance_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    grievance_id = Column(Integer, ForeignKey("grievances.id"), nullable=False)
+    action = Column(String(50), nullable=False)
+    actor_role = Column(String(20), nullable=False) # "farmer", "bank", "admin"
+    actor_name = Column(String(100), nullable=False)
+    note = Column(Text, nullable=True)
+    timestamp = Column(DateTime, default=datetime.datetime.utcnow)
+
+    grievance = relationship("Grievance", back_populates="events")
 
 class Document(Base):
     __tablename__ = "documents"
@@ -301,6 +434,8 @@ class Report(Base):
     title = Column(String(200), nullable=False)
     title_hi = Column(String(200), nullable=True)
     report_type = Column(String(100), nullable=False) # "Loan Verification", "MSP Payment", etc.
+    record_type = Column(String(50), nullable=True) # "Loan", "MSP", "Insurance"
+    record_ref = Column(String(50), nullable=True) # e.g. "LN-2024-001"
     status = Column(String(50), default="Verified")
     difference_amount = Column(Float, default=0.0)
     summary = Column(Text, nullable=True)

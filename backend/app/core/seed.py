@@ -27,6 +27,12 @@ from app.models.models import (
     ClaimEvent,
     MSPEvent,
     AdjustmentRule,
+    LandParcel,
+    CropEntry,
+    BankAccount,
+    LoanApplication,
+    GrievanceEvent,
+    ProfileAuditLog,
 )
 from app.services.storage import get_storage_backend
 
@@ -1600,6 +1606,151 @@ def get_all_seed_rules():
         ),
     ]
 
+def enrich_farmer_profile_lands_and_banks(db, farmer):
+    if not farmer:
+        return
+    # Update farmer identity fields if missing
+    if not farmer.aadhaar_last4:
+        farmer.aadhaar_last4 = "8921"
+    if not farmer.pan_masked:
+        farmer.pan_masked = "ABCDE****F"
+    farmer.aadhaar_status = "verified"
+    farmer.pan_status = "self_declared"
+    if not farmer.preferred_language:
+        farmer.preferred_language = "hi"
+    db.commit()
+
+    # Lands
+    if db.query(LandParcel).filter_by(farmer_id=farmer.id).count() == 0:
+        land1 = LandParcel(
+            parcel_ref="PRCL-PATAN-01",
+            farmer_id=farmer.id,
+            label="North Field (Patan Badi)",
+            khasra_numbers=["142/1", "142/2"],
+            area=2.0,
+            area_unit="acres",
+            village="Patan",
+            tehsil="Patan",
+            district="Durg",
+            state="Chhattisgarh",
+            ownership_type="owned",
+            irrigation_type="canal",
+            soil_type="Black Clay (Kanhar)",
+            linked_doc_uuids=["DOC-LAND-01"],
+        )
+        land2 = LandParcel(
+            parcel_ref="PRCL-PATAN-02",
+            farmer_id=farmer.id,
+            label="South Leased Parcel",
+            khasra_numbers=["188/3"],
+            area=1.0,
+            area_unit="acres",
+            village="Patan",
+            tehsil="Patan",
+            district="Durg",
+            state="Chhattisgarh",
+            ownership_type="tenant-rented",
+            landlord_name="Thakur Baldev Singh",
+            lease_start_date="2024-06-01",
+            lease_end_date="2025-05-31",
+            lease_rent_amount=18000.0,
+            irrigation_type="borewell",
+            soil_type="Sandy Loam (Dorsa)",
+            linked_doc_uuids=["DOC-LEASE-01"],
+        )
+        db.add_all([land1, land2])
+        db.commit()
+        db.refresh(land1)
+        db.refresh(land2)
+
+        # Crops
+        crop1 = CropEntry(
+            crop_entry_ref="CRP-2024-01",
+            land_parcel_id=land1.id,
+            crop="Paddy",
+            variety="Swarna (MTU 7029)",
+            season="kharif",
+            year="2024",
+            sown_area=2.0,
+            sowing_date="2024-06-25",
+            expected_harvest_date="2024-11-20",
+            status="Harvested",
+        )
+        crop2 = CropEntry(
+            crop_entry_ref="CRP-2024-02",
+            land_parcel_id=land2.id,
+            crop="Wheat",
+            variety="Sharbati (GW 322)",
+            season="rabi",
+            year="2024",
+            sown_area=1.0,
+            sowing_date="2024-11-28",
+            expected_harvest_date="2025-03-25",
+            status="Growing",
+        )
+        db.add_all([crop1, crop2])
+        db.commit()
+
+    # Banks
+    if db.query(BankAccount).filter_by(farmer_id=farmer.id).count() == 0:
+        acc1 = BankAccount(
+            account_ref="ACC-SBI-01",
+            farmer_id=farmer.id,
+            bank_name="State Bank of India",
+            branch="Patan Branch",
+            ifsc="SBIN0001234",
+            account_last4="1234",
+            account_type="KCC",
+            is_primary=True,
+            verification_status="verified",
+        )
+        acc2 = BankAccount(
+            account_ref="ACC-CRGB-02",
+            farmer_id=farmer.id,
+            bank_name="Chhattisgarh Rajya Gramin Bank",
+            branch="Durg Central",
+            ifsc="CRGB0005678",
+            account_last4="8821",
+            account_type="savings",
+            is_primary=False,
+            verification_status="self-declared",
+        )
+        db.add_all([acc1, acc2])
+        db.commit()
+
+    # Loan application
+    if db.query(LoanApplication).filter_by(farmer_id=farmer.id).count() == 0:
+        first_land = db.query(LandParcel).filter_by(farmer_id=farmer.id).first()
+        first_bank = db.query(BankAccount).filter_by(farmer_id=farmer.id).first()
+        app1 = LoanApplication(
+            application_ref="APP-LN-2025-01",
+            farmer_id=farmer.id,
+            product_code="KCC_CROP_LOAN",
+            requested_amount=120000.0,
+            land_parcel_id=first_land.id if first_land else None,
+            bank_account_id=first_bank.id if first_bank else None,
+            status="Not sanctioned",
+            status_date="2025-04-12",
+            applied_date="2025-04-01",
+            reason_codes=["MISSING_MANDATORY_DOCS", "RENTED_LAND_LEASE_EXPIRED"],
+            reasons=[
+                "Mandatory lease agreement document is missing or expired for rented parcel.",
+                "Updated Khasra-Khatauni B-1 record missing for current agricultural year."
+            ],
+            missing_documents=[
+                "Land Record (Khasra / B-1)",
+                "Water Body Title / Lease Agreement"
+            ],
+            bank_notes="Application held at Patan branch pending verification of tenant lease deed.",
+            events=[
+                {"date": "2025-04-01", "status": "Applied", "note": "KCC application submitted online"},
+                {"date": "2025-04-05", "status": "Under review", "note": "Branch initial desk appraisal"},
+                {"date": "2025-04-12", "status": "Not sanctioned", "note": "Tenant lease deed documentation deficient"}
+            ]
+        )
+        db.add(app1)
+        db.commit()
+
 def seed_database():
     print("Creating all database tables...")
     Base.metadata.create_all(bind=engine)
@@ -1634,6 +1785,7 @@ def seed_database():
                 db.commit()
             enrich_farmer_loans(db, farmer_exists)
             seed_demo_msp_events(db)
+            enrich_farmer_profile_lands_and_banks(db, farmer_exists)
             print("Database already seeded with demo data.")
             return
 
@@ -1665,6 +1817,7 @@ def seed_database():
             name="Ramesh Kumar",
             name_hi="रमेश कुमार",
             phone="+91 98765 43210",
+            preferred_language="hi",
             village="Patan",
             district="Durg",
             state="Chhattisgarh",
@@ -1674,12 +1827,17 @@ def seed_database():
             bank_name="State Bank of India",
             account_number_masked="SBIN*******1234",
             kcc_active=True,
+            aadhaar_last4="8921",
+            pan_masked="ABCDE****F",
+            aadhaar_status="verified",
+            pan_status="self_declared",
         )
         sita = Farmer(
             farmer_id="FV67890",
             name="Sita Devi",
             name_hi="सीता देवी",
             phone="+91 98111 22233",
+            preferred_language="hi",
             village="Gunderdehi",
             district="Durg",
             state="Chhattisgarh",
@@ -1689,12 +1847,17 @@ def seed_database():
             bank_name="Chhattisgarh Rajya Gramin Bank",
             account_number_masked="CRGB*******5678",
             kcc_active=True,
+            aadhaar_last4="4412",
+            pan_masked="ABCDE****M",
+            aadhaar_status="verified",
+            pan_status="self_declared",
         )
         mohan = Farmer(
             farmer_id="FV54321",
             name="Mohan Lal",
             name_hi="मोहन लाल",
             phone="+91 97222 33344",
+            preferred_language="hi",
             village="Bhilai Rural",
             district="Durg",
             state="Chhattisgarh",
@@ -1704,12 +1867,17 @@ def seed_database():
             bank_name="Bank of Baroda",
             account_number_masked="BARB*******9012",
             kcc_active=False,
+            aadhaar_last4="7731",
+            pan_masked="BARBP****K",
+            aadhaar_status="self_declared",
+            pan_status="not_verified",
         )
         sunita = Farmer(
             farmer_id="FV99887",
             name="Sunita Bai",
             name_hi="सुनीता बाई",
             phone="+91 96333 44455",
+            preferred_language="hi",
             village="Kurud",
             district="Dhamtari",
             state="Chhattisgarh",
@@ -1719,9 +1887,136 @@ def seed_database():
             bank_name="State Bank of India",
             account_number_masked="SBIN*******4433",
             kcc_active=True,
+            aadhaar_last4="9914",
+            pan_masked="SBINP****T",
+            aadhaar_status="verified",
+            pan_status="self_declared",
         )
 
         db.add_all([ramesh, sita, mohan, sunita])
+        db.flush()
+
+        # 2a. Land Parcels for Ramesh Kumar
+        land1 = LandParcel(
+            parcel_ref="PRCL-PATAN-01",
+            farmer_id=ramesh.id,
+            label="North Field (Patan Badi)",
+            khasra_numbers=["142/1", "142/2"],
+            area=2.0,
+            area_unit="acres",
+            village="Patan",
+            tehsil="Patan",
+            district="Durg",
+            state="Chhattisgarh",
+            ownership_type="owned",
+            irrigation_type="canal",
+            soil_type="Black Clay (Kanhar)",
+            linked_doc_uuids=["DOC-LAND-01"],
+        )
+        land2 = LandParcel(
+            parcel_ref="PRCL-PATAN-02",
+            farmer_id=ramesh.id,
+            label="South Leased Parcel",
+            khasra_numbers=["188/3"],
+            area=1.0,
+            area_unit="acres",
+            village="Patan",
+            tehsil="Patan",
+            district="Durg",
+            state="Chhattisgarh",
+            ownership_type="tenant-rented",
+            landlord_name="Thakur Baldev Singh",
+            lease_start_date="2024-06-01",
+            lease_end_date="2025-05-31",
+            lease_rent_amount=18000.0,
+            irrigation_type="borewell",
+            soil_type="Sandy Loam (Dorsa)",
+            linked_doc_uuids=["DOC-LEASE-01"],
+        )
+        db.add_all([land1, land2])
+        db.flush()
+
+        # 2b. Crops for Land Parcels
+        crop1 = CropEntry(
+            crop_entry_ref="CRP-2024-01",
+            land_parcel_id=land1.id,
+            crop="Paddy",
+            variety="Swarna (MTU 7029)",
+            season="kharif",
+            year="2024",
+            sown_area=2.0,
+            sowing_date="2024-06-25",
+            expected_harvest_date="2024-11-20",
+            status="Harvested",
+        )
+        crop2 = CropEntry(
+            crop_entry_ref="CRP-2024-02",
+            land_parcel_id=land2.id,
+            crop="Wheat",
+            variety="Sharbati (GW 322)",
+            season="rabi",
+            year="2024",
+            sown_area=1.0,
+            sowing_date="2024-11-28",
+            expected_harvest_date="2025-03-25",
+            status="Growing",
+        )
+        db.add_all([crop1, crop2])
+
+        # 2c. Bank Accounts for Ramesh Kumar
+        acc1 = BankAccount(
+            account_ref="ACC-SBI-01",
+            farmer_id=ramesh.id,
+            bank_name="State Bank of India",
+            branch="Patan Branch",
+            ifsc="SBIN0001234",
+            account_last4="1234",
+            account_type="KCC",
+            is_primary=True,
+            verification_status="verified",
+        )
+        acc2 = BankAccount(
+            account_ref="ACC-CRGB-02",
+            farmer_id=ramesh.id,
+            bank_name="Chhattisgarh Rajya Gramin Bank",
+            branch="Durg Central",
+            ifsc="CRGB0005678",
+            account_last4="8821",
+            account_type="savings",
+            is_primary=False,
+            verification_status="self-declared",
+        )
+        db.add_all([acc1, acc2])
+        db.flush()
+
+        # 2d. Seed Loan Application (Not Sanctioned for Demo)
+        app1 = LoanApplication(
+            application_ref="APP-LN-2025-01",
+            farmer_id=ramesh.id,
+            product_code="KCC_CROP_LOAN",
+            requested_amount=120000.0,
+            land_parcel_id=land2.id,
+            bank_account_id=acc1.id,
+            status="Not sanctioned",
+            status_date="2025-04-12",
+            applied_date="2025-04-01",
+            reason_codes=["MISSING_MANDATORY_DOCS", "RENTED_LAND_LEASE_EXPIRED"],
+            reasons=[
+                "Mandatory lease agreement document is missing or expired for rented parcel.",
+                "Updated Khasra-Khatauni B-1 record missing for current agricultural year."
+            ],
+            missing_documents=[
+                "Land Record (Khasra / B-1)",
+                "Water Body Title / Lease Agreement"
+            ],
+            bank_notes="Application held at Patan branch pending verification of tenant lease deed.",
+            events=[
+                {"date": "2025-04-01", "status": "Applied", "note": "KCC application submitted online"},
+                {"date": "2025-04-05", "status": "Under review", "note": "Branch initial desk appraisal"},
+                {"date": "2025-04-12", "status": "Not sanctioned", "note": "Tenant lease deed documentation deficient"}
+            ]
+        )
+        db.add(app1)
         db.flush()
 
         # 3. Loans (Blueprint: Approved 80,000, Disbursed 70,000, Difference 10,000)
@@ -1747,6 +2042,8 @@ def seed_database():
             loan_date="12-03-2024",
             last_verified_at="12 Apr 2025",
             sanction_doc_name="Loan_Sanction_Letter_SBI.pdf",
+            land_parcel_id=land1.id,
+            bank_account_id=acc1.id,
         )
         loan_ver = Loan(
             loan_ref="LN-2023-4102",

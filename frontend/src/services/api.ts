@@ -4032,4 +4032,297 @@ export async function resolveCallbackApi(callbackId: number, status = 'RESOLVED'
   }
 }
 
+// -------------------------------------------------------------
+// Farmer Profile, Multiple Lands, Crops & Bank Accounts APIs
+// -------------------------------------------------------------
+
+export interface CropEntryData {
+  id: number;
+  crop_entry_ref: string;
+  land_parcel_id: number;
+  crop: string;
+  variety?: string;
+  season: 'kharif' | 'rabi' | 'zaid';
+  year: string;
+  sown_area: number;
+  sowing_date?: string;
+  expected_harvest_date?: string;
+  status: string;
+}
+
+export interface LandParcelData {
+  id: number;
+  parcel_ref: string;
+  farmer_id: number;
+  label: string;
+  khasra_numbers: string[];
+  area: number;
+  area_unit: 'acres' | 'hectares';
+  village: string;
+  tehsil?: string;
+  district: string;
+  state: string;
+  ownership_type: string;
+  ownership_other_text?: string;
+  landlord_name?: string;
+  lease_start_date?: string;
+  lease_end_date?: string;
+  lease_rent_amount?: number;
+  irrigation_type: string;
+  soil_type?: string;
+  linked_doc_uuids: string[];
+  crops: CropEntryData[];
+}
+
+export interface BankAccountData {
+  id: number;
+  account_ref: string;
+  farmer_id: number;
+  bank_name: string;
+  branch: string;
+  ifsc: string;
+  account_number_masked: string;
+  account_last4: string;
+  account_type: string;
+  is_primary: boolean;
+  verification_status: string;
+}
+
+export interface FarmerProfileData {
+  farmer_id: string;
+  name: string;
+  name_hi?: string;
+  phone: string;
+  preferred_language: string;
+  village: string;
+  district: string;
+  state: string;
+  category: string;
+  land_area_acres: number;
+  crop: string;
+  bank_name: string;
+  account_number_masked: string;
+  kcc_active: boolean;
+  aadhaar_masked?: string;
+  aadhaar_last4?: string;
+  aadhaar_status: string;
+  pan_masked?: string;
+  pan_status: string;
+  land_parcels: LandParcelData[];
+  bank_accounts: BankAccountData[];
+  profile_completeness: {
+    percentage: number;
+    completed_steps: string[];
+    suggestions: string[];
+    is_eligible_for_schemes: boolean;
+  };
+}
+
+export async function fetchFarmerProfileApi(farmerId = 'FV12345'): Promise<FarmerProfileData> {
+  try {
+    return await apiClient.get<FarmerProfileData>(`/farmers/me/profile?farmer_id=${farmerId}`);
+  } catch (err) {
+    console.warn('Backend profile offline, using fallback', err);
+    return {
+      farmer_id: farmerId,
+      name: 'Ramesh Kumar',
+      name_hi: 'रमेश कुमार',
+      phone: '+91 98765 43210',
+      preferred_language: 'hi',
+      village: 'Patan',
+      district: 'Durg',
+      state: 'Chhattisgarh',
+      category: 'Small Farmer',
+      land_area_acres: 3.0,
+      crop: 'Paddy',
+      bank_name: 'State Bank of India',
+      account_number_masked: 'SBIN*******1234',
+      kcc_active: true,
+      aadhaar_masked: 'XXXX-XXXX-8921',
+      aadhaar_last4: '8921',
+      aadhaar_status: 'verified',
+      pan_masked: 'ABCDE****F',
+      pan_status: 'self_declared',
+      land_parcels: [
+        {
+          id: 1,
+          parcel_ref: 'PRCL-PATAN-01',
+          farmer_id: 1,
+          label: 'North Field (Patan Badi)',
+          khasra_numbers: ['142/1', '142/2'],
+          area: 2.0,
+          area_unit: 'acres',
+          village: 'Patan',
+          tehsil: 'Patan',
+          district: 'Durg',
+          state: 'Chhattisgarh',
+          ownership_type: 'owned',
+          irrigation_type: 'canal',
+          soil_type: 'Black Clay (Kanhar)',
+          linked_doc_uuids: ['DOC-LAND-01'],
+          crops: [
+            {
+              id: 1,
+              crop_entry_ref: 'CRP-2024-01',
+              land_parcel_id: 1,
+              crop: 'Paddy',
+              variety: 'Swarna (MTU 7029)',
+              season: 'kharif',
+              year: '2024',
+              sown_area: 2.0,
+              sowing_date: '2024-06-25',
+              expected_harvest_date: '2024-11-20',
+              status: 'Harvested',
+            },
+          ],
+        },
+        {
+          id: 2,
+          parcel_ref: 'PRCL-PATAN-02',
+          farmer_id: 1,
+          label: 'South Leased Parcel',
+          khasra_numbers: ['188/3'],
+          area: 1.0,
+          area_unit: 'acres',
+          village: 'Patan',
+          tehsil: 'Patan',
+          district: 'Durg',
+          state: 'Chhattisgarh',
+          ownership_type: 'tenant-rented',
+          landlord_name: 'Thakur Baldev Singh',
+          lease_start_date: '2024-06-01',
+          lease_end_date: '2025-05-31',
+          lease_rent_amount: 18000,
+          irrigation_type: 'borewell',
+          soil_type: 'Sandy Loam (Dorsa)',
+          linked_doc_uuids: ['DOC-LEASE-01'],
+          crops: [
+            {
+              id: 2,
+              crop_entry_ref: 'CRP-2024-02',
+              land_parcel_id: 2,
+              crop: 'Wheat',
+              variety: 'Sharbati (GW 322)',
+              season: 'rabi',
+              year: '2024',
+              sown_area: 1.0,
+              sowing_date: '2024-11-28',
+              expected_harvest_date: '2025-03-25',
+              status: 'Growing',
+            },
+          ],
+        },
+      ],
+      bank_accounts: [
+        {
+          id: 1,
+          account_ref: 'ACC-SBI-01',
+          farmer_id: 1,
+          bank_name: 'State Bank of India',
+          branch: 'Patan Branch',
+          ifsc: 'SBIN0001234',
+          account_number_masked: 'XXXXXX1234',
+          account_last4: '1234',
+          account_type: 'KCC',
+          is_primary: true,
+          verification_status: 'verified',
+        },
+        {
+          id: 2,
+          account_ref: 'ACC-CRGB-02',
+          farmer_id: 1,
+          bank_name: 'Chhattisgarh Rajya Gramin Bank',
+          branch: 'Durg Central',
+          ifsc: 'CRGB0005678',
+          account_number_masked: 'XXXXXX8821',
+          account_last4: '8821',
+          account_type: 'savings',
+          is_primary: false,
+          verification_status: 'self-declared',
+        },
+      ],
+      profile_completeness: {
+        percentage: 90,
+        completed_steps: [
+          'Personal details complete',
+          'Aadhaar linked',
+          'PAN recorded',
+          '2 land parcel(s) registered',
+          '2 crop season record(s) logged',
+          'Primary bank account configured',
+        ],
+        suggestions: ['Upload lease agreement for rented parcel to qualify for tenant farmer schemes'],
+        is_eligible_for_schemes: true,
+      },
+    };
+  }
+}
+
+export async function updateFarmerProfileApi(data: Partial<FarmerProfileData>, farmerId = 'FV12345') {
+  return await apiClient.patch<FarmerProfileData>(`/farmers/me/profile?farmer_id=${farmerId}`, data);
+}
+
+export async function updateFarmerIdentityApi(data: { aadhaar?: string; pan?: string }, farmerId = 'FV12345') {
+  return await apiClient.patch<FarmerProfileData>(`/farmers/me/identity?farmer_id=${farmerId}`, data);
+}
+
+export async function fetchLandParcelsApi(farmerId = 'FV12345'): Promise<LandParcelData[]> {
+  try {
+    return await apiClient.get<LandParcelData[]>(`/farmers/me/lands?farmer_id=${farmerId}`);
+  } catch {
+    const prof = await fetchFarmerProfileApi(farmerId);
+    return prof.land_parcels;
+  }
+}
+
+export async function createLandParcelApi(data: any, farmerId = 'FV12345'): Promise<LandParcelData> {
+  return await apiClient.post<LandParcelData>(`/farmers/me/lands?farmer_id=${farmerId}`, data);
+}
+
+export async function updateLandParcelApi(landId: number, data: any, farmerId = 'FV12345'): Promise<LandParcelData> {
+  return await apiClient.put<LandParcelData>(`/farmers/me/lands/${landId}?farmer_id=${farmerId}`, data);
+}
+
+export async function deleteLandParcelApi(landId: number, farmerId = 'FV12345') {
+  return await apiClient.delete(`/farmers/me/lands/${landId}?farmer_id=${farmerId}`);
+}
+
+export async function createLandCropApi(landId: number, data: any, farmerId = 'FV12345'): Promise<CropEntryData> {
+  return await apiClient.post<CropEntryData>(`/farmers/me/lands/${landId}/crops?farmer_id=${farmerId}`, data);
+}
+
+export async function updateLandCropApi(landId: number, cropId: number, data: any, farmerId = 'FV12345'): Promise<CropEntryData> {
+  return await apiClient.put<CropEntryData>(`/farmers/me/lands/${landId}/crops/${cropId}?farmer_id=${farmerId}`, data);
+}
+
+export async function deleteLandCropApi(landId: number, cropId: number, farmerId = 'FV12345') {
+  return await apiClient.delete(`/farmers/me/lands/${landId}/crops/${cropId}?farmer_id=${farmerId}`);
+}
+
+export async function fetchBankAccountsApi(farmerId = 'FV12345'): Promise<BankAccountData[]> {
+  try {
+    return await apiClient.get<BankAccountData[]>(`/farmers/me/bank-accounts?farmer_id=${farmerId}`);
+  } catch {
+    const prof = await fetchFarmerProfileApi(farmerId);
+    return prof.bank_accounts;
+  }
+}
+
+export async function createBankAccountApi(data: any, farmerId = 'FV12345'): Promise<BankAccountData> {
+  return await apiClient.post<BankAccountData>(`/farmers/me/bank-accounts?farmer_id=${farmerId}`, data);
+}
+
+export async function updateBankAccountApi(accountId: number, data: any, farmerId = 'FV12345'): Promise<BankAccountData> {
+  return await apiClient.put<BankAccountData>(`/farmers/me/bank-accounts/${accountId}?farmer_id=${farmerId}`, data);
+}
+
+export async function setPrimaryBankAccountApi(accountId: number, farmerId = 'FV12345'): Promise<BankAccountData> {
+  return await apiClient.patch<BankAccountData>(`/farmers/me/bank-accounts/${accountId}/primary?farmer_id=${farmerId}`, {});
+}
+
+export async function deleteBankAccountApi(accountId: number, farmerId = 'FV12345') {
+  return await apiClient.delete(`/farmers/me/bank-accounts/${accountId}?farmer_id=${farmerId}`);
+}
+
+
 

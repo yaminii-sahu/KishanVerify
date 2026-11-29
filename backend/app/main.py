@@ -33,7 +33,9 @@ async def lifespan(app: FastAPI):
     # Auto-init DB tables and run seed ONLY if database is empty
     try:
         from app.core.database import Base, engine
+        from app.core.migrations import run_migrations
         Base.metadata.create_all(bind=engine)
+        run_migrations()
         seed_database()
     except Exception as e:
         print(f"Startup DB auto-init warning: {e}")
