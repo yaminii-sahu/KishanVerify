@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "i18n:check": "node scripts/check-i18n.js",
+    "i18n:pseudo": "node scripts/pseudo-locales.js",
     "preview": "vite preview",
     "test": "vitest run"
   },

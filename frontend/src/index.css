@@ -81,3 +81,49 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     scroll-behavior: auto !important;
   }
 }
+
+/* Script-specific Typography & Line-height Hardening to prevent Matra Clipping */
+:lang(hi), :lang(mr) {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif;
+  line-height: 1.5;
+}
+
+:lang(gu) {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Gujarati', sans-serif;
+  line-height: 1.55;
+}
+
+:lang(pa) {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Gurmukhi', sans-serif;
+  line-height: 1.55;
+}
+
+:lang(bn) {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', sans-serif;
+  line-height: 1.55;
+}
+
+:lang(or) {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Oriya', sans-serif;
+  line-height: 1.6;
+}
+
+:lang(ta) {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Tamil', sans-serif;
+  line-height: 1.6;
+}
+
+:lang(te) {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Telugu', sans-serif;
+  line-height: 1.65;
+}
+
+:lang(kn) {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Kannada', sans-serif;
+  line-height: 1.65;
+}
+
+:lang(ml) {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Malayalam', sans-serif;
+  line-height: 1.65;
+}
