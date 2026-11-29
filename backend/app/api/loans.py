@@ -5,7 +5,7 @@ from pydantic import BaseModel
 import datetime
 
 from app.core.database import get_db
-from app.models.models import Farmer, Loan, LoanProduct, Document, RuleSource, LoanEvent
+from app.models.models import Farmer, Loan, LoanProduct, Document, RuleSource, LoanEvent, LandParcel, BankAccount, LoanApplication
 from app.services.loan_eligibility import (
     evaluate_loan_eligibility,
     LoanEligibilityResult,
@@ -69,6 +69,47 @@ class LoanItemResponse(BaseModel):
     sanction_doc_name: Optional[str] = None
     basis_of_check: List[Dict[str, Any]]
 
+class LoanApplicationDocItem(BaseModel):
+    document_name: str
+    document_name_hi: str
+    is_provided: bool
+    doc_ref: Optional[str] = None
+    status: str # "provided", "missing", "expired"
+    upload_hint: Optional[str] = None
+
+class LoanApplicationStageItem(BaseModel):
+    stage: str
+    stage_hi: str
+    status: str # "completed", "current", "failed", "upcoming"
+    date: Optional[str] = None
+    description: Optional[str] = None
+
+class LoanApplicationResponse(BaseModel):
+    id: int
+    application_ref: str
+    farmer_id: str
+    product_code: str
+    product_name: str
+    product_name_hi: Optional[str] = None
+    requested_amount: float
+    bank_name: str
+    branch_name: Optional[str] = None
+    status: str
+    status_date: str
+    applied_date: str
+    lifecycle_stages: List[LoanApplicationStageItem]
+    reason_codes: List[str]
+    reasons: List[str]
+    reasons_localized: List[str]
+    checklist: List[LoanApplicationDocItem]
+    provided_documents_count: int
+    total_required_documents_count: int
+    bank_notes: Optional[str] = None
+    land_parcel_label: Optional[str] = None
+    land_ownership_type: Optional[str] = None
+    bank_account_masked: Optional[str] = None
+    statutory_basis: List[Dict[str, Any]]
+
 class MyLoansResponse(BaseModel):
     farmer_id: str
     farmer_name: str
@@ -77,6 +118,7 @@ class MyLoansResponse(BaseModel):
     needs_review_count: int
     not_verified_count: int
     loans: List[LoanItemResponse]
+    applications: List[LoanApplicationResponse] = []
 
 class TimelineEventItem(BaseModel):
     id: Optional[int] = None
@@ -360,6 +402,12 @@ def get_my_loans(
             )
         )
 
+    loan_applications = db.query(LoanApplication).filter_by(farmer_id=farmer.id).order_by(LoanApplication.id.desc()).all()
+    application_items: List[LoanApplicationResponse] = [
+        build_loan_application_response(app=app, farmer=farmer, db=db, locale=locale)
+        for app in loan_applications
+    ]
+
     return MyLoansResponse(
         farmer_id=farmer.farmer_id,
         farmer_name=farmer.name,
@@ -368,6 +416,230 @@ def get_my_loans(
         needs_review_count=needs_review_cnt,
         not_verified_count=not_verified_cnt,
         loans=loan_items,
+        applications=application_items,
+    )
+
+@router.get("/applications/me", response_model=List[LoanApplicationResponse])
+def get_my_loan_applications(
+    farmer_id: Optional[str] = Query("FV12345", description="Current logged in farmer ID"),
+    locale: str = Depends(get_locale),
+    db: Session = Depends(get_db)
+):
+    """
+    Returns all loan applications for the farmer with lifecycle stages, missing documents checklist,
+    and deterministic reasons (e.g. not sanctioned due to missing lease or pending documents).
+    """
+    farmer = db.query(Farmer).filter_by(farmer_id=farmer_id).first()
+    if not farmer:
+        raise HTTPException(status_code=404, detail=f"Farmer '{farmer_id}' not found.")
+
+    apps = db.query(LoanApplication).filter_by(farmer_id=farmer.id).order_by(LoanApplication.id.desc()).all()
+    return [
+        build_loan_application_response(app=app, farmer=farmer, db=db, locale=locale)
+        for app in apps
+    ]
+
+def build_loan_application_response(
+    app: LoanApplication,
+    farmer: Farmer,
+    db: Session,
+    locale: str = "en"
+) -> LoanApplicationResponse:
+    product = db.query(LoanProduct).filter_by(product_code=app.product_code).first()
+    product_name = product.name if product else "Kisan Credit Card (KCC) Crop Loan"
+    product_name_hi = product.name_hi if product else "किसान क्रेडिट कार्ड (केसीसी) फसल ऋण"
+
+    land = None
+    if app.land_parcel_id:
+        land = db.query(LandParcel).filter_by(id=app.land_parcel_id).first()
+    if not land:
+        land = db.query(LandParcel).filter_by(farmer_id=farmer.id).first()
+
+    bank_acc = None
+    if app.bank_account_id:
+        bank_acc = db.query(BankAccount).filter_by(id=app.bank_account_id).first()
+    if not bank_acc:
+        bank_acc = db.query(BankAccount).filter_by(farmer_id=farmer.id, is_primary=True).first()
+        if not bank_acc:
+            bank_acc = db.query(BankAccount).filter_by(farmer_id=farmer.id).first()
+
+    bank_name = bank_acc.bank_name if bank_acc else (farmer.bank_name or "State Bank of India")
+    branch_name = bank_acc.branch if bank_acc else "Patan Main Branch"
+    account_masked = f"XXXXXX{bank_acc.account_last4}" if bank_acc else (farmer.account_number_masked or "XXXXXX1234")
+
+    # Farmer's documents in vault
+    vault_docs = db.query(Document).filter(
+        (Document.farmer_id == farmer.farmer_id) | (Document.farmer_id == str(farmer.id))
+    ).all()
+
+    # Checklist definition
+    # 1. Identity (Aadhaar)
+    has_aadhaar = (farmer.aadhaar_status == "verified") or any(
+        "aadhaar" in (d.doc_type or "").lower() or "aadhaar" in (d.title or "").lower() for d in vault_docs
+    )
+    # 2. Land Record (Khasra / B-1)
+    has_land_doc = any(
+        any(k in (d.doc_type or "").lower() or k in (d.title or "").lower() for k in ["land", "khasra", "b1", "b-1", "b_1"])
+        for d in vault_docs
+    )
+    # 3. Bank Passbook / Statement
+    has_bank_doc = any(
+        any(k in (d.doc_type or "").lower() or k in (d.title or "").lower() for k in ["passbook", "bank", "statement"])
+        for d in vault_docs
+    )
+    # 4. Lease Agreement (if rented)
+    is_rented = land and land.ownership_type in ["tenant-rented", "sharecropper", "leased-in"]
+    has_lease_doc = any(
+        any(k in (d.doc_type or "").lower() or k in (d.title or "").lower() for k in ["lease", "rent", "agreement"])
+        for d in vault_docs
+    )
+
+    checklist: List[LoanApplicationDocItem] = [
+        LoanApplicationDocItem(
+            document_name="Aadhaar Card",
+            document_name_hi="आधार कार्ड",
+            is_provided=has_aadhaar,
+            doc_ref="DOC-AADHAAR" if has_aadhaar else None,
+            status="provided" if has_aadhaar else "missing",
+            upload_hint="Upload masked e-Aadhaar PDF or update profile.",
+        ),
+        LoanApplicationDocItem(
+            document_name="Land Record (Khasra / B-1)",
+            document_name_hi="भूमि अभिलेख (खसरा / बी-1)",
+            is_provided=has_land_doc,
+            doc_ref="DOC-LAND-B1" if has_land_doc else None,
+            status="provided" if has_land_doc else "missing",
+            upload_hint="Digital B-1 from Bhuiyan / Revenue portal.",
+        ),
+        LoanApplicationDocItem(
+            document_name="Bank Passbook",
+            document_name_hi="बैंक पासबुक / विवरण",
+            is_provided=has_bank_doc,
+            doc_ref="DOC-BANK-PASS" if has_bank_doc else None,
+            status="provided" if has_bank_doc else "missing",
+            upload_hint="First page of bank passbook with IFSC and account number.",
+        ),
+    ]
+
+    if is_rented:
+        lease_status = "missing"
+        if has_lease_doc:
+            if land.lease_end_date and land.lease_end_date < datetime.date.today().isoformat():
+                lease_status = "expired"
+            else:
+                lease_status = "provided"
+        checklist.append(
+            LoanApplicationDocItem(
+                document_name="Registered Lease Agreement",
+                document_name_hi="पंजीकृत पट्टा / अनुबंध पत्र",
+                is_provided=(lease_status == "provided"),
+                doc_ref="DOC-LEASE-AGR" if has_lease_doc else None,
+                status=lease_status,
+                upload_hint="Notarized or registered lease agreement for rented parcel.",
+            )
+        )
+
+    provided_count = sum(1 for c in checklist if c.is_provided)
+    total_count = len(checklist)
+
+    # Deterministic reasons and codes
+    reason_codes = list(app.reason_codes or [])
+    reasons = list(app.reasons or [])
+
+    if provided_count < total_count and "MISSING_MANDATORY_DOCS" not in reason_codes:
+        reason_codes.append("MISSING_MANDATORY_DOCS")
+        missing_names = [c.document_name for c in checklist if not c.is_provided]
+        reasons.append(f"{total_count - provided_count} of {total_count} mandatory documents ({', '.join(missing_names)}) are missing from your vault.")
+
+    if is_rented and "RENTED_LAND_LEASE_EXPIRED" not in reason_codes:
+        if not has_lease_doc or (land.lease_end_date and land.lease_end_date < datetime.date.today().isoformat()):
+            reason_codes.append("RENTED_LAND_LEASE_EXPIRED")
+            reasons.append("Registered lease agreement for tenant-cultivated parcel is missing or expired. Current tenancy deed is required per statutory guidelines.")
+
+    if (farmer.aadhaar_status != "verified" or (farmer.land_area_acres or 0.0) <= 0) and "PROFILE_INCOMPLETE" not in reason_codes:
+        reason_codes.append("PROFILE_INCOMPLETE")
+        reasons.append("Farmer profile verification is pending. Please verify Aadhaar last 4 and land records in Profile.")
+
+    # Localized reasons
+    reasons_localized = [localize_loan_reason(r, locale) for r in reason_codes]
+
+    # Lifecycle stages
+    status_lower = (app.status or "Under review").lower()
+    is_not_sanctioned = status_lower in ["not sanctioned", "not_sanctioned"]
+
+    stages: List[LoanApplicationStageItem] = [
+        LoanApplicationStageItem(
+            stage="Applied",
+            stage_hi="आवेदन जमा किया",
+            status="completed",
+            date=app.applied_date,
+            description="Application submitted to bank branch with requested loan limit."
+        ),
+        LoanApplicationStageItem(
+            stage="Under review",
+            stage_hi="समीक्षाधीन",
+            status="current",
+            date=app.status_date,
+            description="Field appraisal, land ceiling check, and document scrutiny."
+        ),
+        LoanApplicationStageItem(
+            stage="Sanctioned",
+            stage_hi="स्वीकृत",
+            status="completed" if status_lower == "sanctioned" else ("failed" if is_not_sanctioned else "upcoming"),
+            date=app.status_date if status_lower == "sanctioned" else None,
+            description="Not sanctioned yet (May need review - see checklist below)" if is_not_sanctioned else "Credit limit approved per scale of finance."
+        ),
+        LoanApplicationStageItem(
+            stage="Disbursed",
+            stage_hi="वितरित",
+            status="completed" if status_lower == "disbursed" else "upcoming",
+            date=None,
+            description="Funds credited to active KCC account."
+        )
+    ]
+
+    statutory_basis = [
+        {
+            "rule_code": "RBI_KCC_TENANCY",
+            "title": "RBI Master Direction on Kisan Credit Card (FIDD.CO.FSD.BC.No.6/05.05.010/2018-19)",
+            "rule": "Tenant farmers, oral lessees, and sharecroppers are eligible for crop loans upon producing valid lease agreement or oral tenancy certificate issued by revenue officer.",
+            "source": "Reserve Bank of India",
+            "url": "https://rbi.org.in"
+        },
+        {
+            "rule_code": "RBI_ZERO_PROCESSING_FEE",
+            "title": "RBI Waiver of Processing Charges for Agri Loans up to ₹3 Lakh",
+            "rule": "Banks are mandated to waive all processing fees, documentation charges, and ledger inspection fees for agriculture loans up to ₹3,00,000.",
+            "source": "Reserve Bank of India Notification 2019",
+            "url": "https://rbi.org.in"
+        }
+    ]
+
+    return LoanApplicationResponse(
+        id=app.id,
+        application_ref=app.application_ref,
+        farmer_id=farmer.farmer_id,
+        product_code=app.product_code,
+        product_name=product_name,
+        product_name_hi=product_name_hi,
+        requested_amount=float(app.requested_amount or 0.0),
+        bank_name=bank_name,
+        branch_name=branch_name,
+        status=app.status,
+        status_date=app.status_date,
+        applied_date=app.applied_date,
+        lifecycle_stages=stages,
+        reason_codes=reason_codes,
+        reasons=reasons,
+        reasons_localized=reasons_localized,
+        checklist=checklist,
+        provided_documents_count=provided_count,
+        total_required_documents_count=total_count,
+        bank_notes=app.bank_notes,
+        land_parcel_label=land.label if land else None,
+        land_ownership_type=land.ownership_type if land else None,
+        bank_account_masked=account_masked,
+        statutory_basis=statutory_basis,
     )
 
 @router.post("/{loan_ref}/verify", response_model=LoanItemResponse)

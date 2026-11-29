@@ -1169,6 +1169,56 @@ export interface MyLoanItem {
   basis_of_check: any[];
 }
 
+export interface LoanApplicationDocItem {
+  document_name: string;
+  document_name_hi: string;
+  is_provided: boolean;
+  doc_ref?: string | null;
+  status: 'provided' | 'missing' | 'expired';
+  upload_hint?: string;
+}
+
+export interface LoanApplicationStageItem {
+  stage: string;
+  stage_hi: string;
+  status: 'completed' | 'current' | 'failed' | 'upcoming';
+  date?: string | null;
+  description?: string;
+}
+
+export interface LoanApplicationItem {
+  id: number;
+  application_ref: string;
+  farmer_id: string;
+  product_code: string;
+  product_name: string;
+  product_name_hi?: string;
+  requested_amount: number;
+  bank_name: string;
+  branch_name?: string;
+  status: 'Applied' | 'Under review' | 'Sanctioned' | 'Disbursed' | 'Not sanctioned' | 'On hold' | 'Withdrawn';
+  status_date: string;
+  applied_date: string;
+  lifecycle_stages: LoanApplicationStageItem[];
+  reason_codes: string[];
+  reasons: string[];
+  reasons_localized: string[];
+  checklist: LoanApplicationDocItem[];
+  provided_documents_count: number;
+  total_required_documents_count: number;
+  bank_notes?: string;
+  land_parcel_label?: string;
+  land_ownership_type?: string;
+  bank_account_masked?: string;
+  statutory_basis?: Array<{
+    rule_code: string;
+    title: string;
+    rule?: string;
+    source: string;
+    url?: string;
+  }>;
+}
+
 export interface MyLoansResponse {
   farmer_id: string;
   farmer_name: string;
@@ -1177,6 +1227,67 @@ export interface MyLoansResponse {
   needs_review_count: number;
   not_verified_count: number;
   loans: MyLoanItem[];
+  applications?: LoanApplicationItem[];
+}
+
+export async function fetchLoanApplicationsApi(farmerId = 'FV12345'): Promise<LoanApplicationItem[]> {
+  try {
+    return await apiClient.get<LoanApplicationItem[]>(`/loans/applications/me?farmer_id=${farmerId}`);
+  } catch (err) {
+    console.warn('Backend loan applications offline, returning fallback', err);
+    return [
+      {
+        id: 1,
+        application_ref: 'APP-LN-2025-01',
+        farmer_id: farmerId,
+        product_code: 'KCC_CROP_LOAN',
+        product_name: 'Kisan Credit Card (KCC) Crop Loan',
+        product_name_hi: 'किसान क्रेडिट कार्ड (केसीसी) फसल ऋण',
+        requested_amount: 120000,
+        bank_name: 'State Bank of India',
+        branch_name: 'Patan Branch',
+        status: 'Not sanctioned',
+        status_date: '2025-04-12',
+        applied_date: '2025-04-01',
+        lifecycle_stages: [
+          { stage: 'Applied', stage_hi: 'आवेदन जमा किया', status: 'completed', date: '2025-04-01', description: 'Application submitted.' },
+          { stage: 'Under review', stage_hi: 'समीक्षाधीन', status: 'current', date: '2025-04-12', description: 'Field appraisal and document scrutiny.' },
+          { stage: 'Sanctioned', stage_hi: 'स्वीकृत', status: 'failed', date: null, description: 'Not sanctioned yet (May need review - see checklist below)' },
+          { stage: 'Disbursed', stage_hi: 'वितरित', status: 'upcoming', date: null, description: 'Funds credit to account.' }
+        ],
+        reason_codes: ['MISSING_MANDATORY_DOCS', 'RENTED_LAND_LEASE_EXPIRED'],
+        reasons: [
+          'Mandatory lease agreement document is missing or expired for rented parcel.',
+          'Updated Khasra-Khatauni B-1 record missing for current agricultural year.'
+        ],
+        reasons_localized: [
+          'किराए के खेत का पट्टा अनुबंध समाप्त या अनुपलब्ध है (आरबीआई नियमानुसार वैध पट्टा आवश्यक)।',
+          'ऋण आवेदन के अनिवार्य दस्तावेज वॉल्ट में जमा/सत्यापित होना शेष हैं।'
+        ],
+        checklist: [
+          { document_name: 'Aadhaar Card', document_name_hi: 'आधार कार्ड', is_provided: true, status: 'provided' },
+          { document_name: 'Land Record (Khasra / B-1)', document_name_hi: 'भूमि अभिलेख (खसरा / बी-1)', is_provided: false, status: 'missing', upload_hint: 'Digital B-1 from Bhuiyan / Revenue portal.' },
+          { document_name: 'Bank Passbook', document_name_hi: 'बैंक पासबुक / विवरण', is_provided: true, status: 'provided' },
+          { document_name: 'Registered Lease Agreement', document_name_hi: 'पंजीकृत पट्टा / अनुबंध पत्र', is_provided: false, status: 'expired', upload_hint: 'Notarized or registered lease agreement for rented parcel.' }
+        ],
+        provided_documents_count: 2,
+        total_required_documents_count: 4,
+        bank_notes: 'Application held at Patan branch pending verification of tenant lease deed.',
+        land_parcel_label: 'North Field - Patan (Tenant-Rented)',
+        land_ownership_type: 'tenant-rented',
+        bank_account_masked: 'XXXXXX1234',
+        statutory_basis: [
+          {
+            rule_code: 'RBI_KCC_TENANCY',
+            title: 'RBI Master Direction on Kisan Credit Card',
+            rule: 'Tenant farmers and sharecroppers are eligible for crop loans upon producing valid lease agreement or oral tenancy certificate.',
+            source: 'Reserve Bank of India',
+            url: 'https://rbi.org.in'
+          }
+        ]
+      }
+    ];
+  }
 }
 
 export async function fetchLoanProductsApi(
