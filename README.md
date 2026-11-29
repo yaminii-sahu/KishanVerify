@@ -453,6 +453,34 @@ KisanVerify includes comprehensive modules for multi-asset farmer profiling, loa
 
 ---
 
+## 🔐 Authentication, RBAC & Cross-Domain Session Architecture
+
+KisanVerify implements production-grade, role-based authentication across the FastAPI backend and React SPA:
+
+### 1. Cross-Domain Session & Token Flow (Vercel Frontend + Render Backend)
+- **Access Token**: Short-lived **15-minute JWT** (`HS256`) stored strictly **in React memory** (`tokenStore.ts`) — never persisted to `localStorage`.
+- **Refresh Token**: Rotating **7-day** (or **30-day** with *"Remember me"*) opaque token stored **SHA-256 hashed** in `refresh_sessions` and delivered via an **`httpOnly`, `Secure`, `SameSite=None`** cookie (in production; `SameSite=Lax` locally) with explicit `CORS_ORIGINS` allowlist and `allow_credentials=True`.
+- **Silent Refresh & Reuse Detection**: On page reload, `AuthContext` restores the session via `POST /api/v1/auth/refresh` before `<RequireAuth>` evaluates redirects. Presenting a revoked refresh token immediately revokes all active sessions for that user.
+- **Security Hardening**: Passwords are hashed with **Argon2id** (`argon2-cffi`), validated against a minimum 8-character policy + common password blocklist, and protected by per-IP/per-account rate limiting and temporary account lockout (5 failures -> 15 min lock).
+
+### 2. Roles, Access Control & Bank Officer Invites
+- **`farmer`** (self sign-up via `/signup` with 6-digit OTP): Can access only their own profile, loans, MSP records, claims, documents, grievances, and reports.
+- **`bank_officer`** (invite-only via `/accept-invite`): Bound to a single `bank_id` (e.g., *State Bank of India*). Can view and act only on cases and grievances assigned to their bank.
+- **`admin`** (invite-only / seeded): Full oversight across all banks, analytics, and officer invite management (`/admin/settings`).
+- **Creating a Bank Officer**: Log in as `admin`, open **Admin Console → Settings → Bank Officer & Admin Invitations**, enter the officer's email and assigned bank, and share the generated single-use, 48-hour invite link.
+
+### 3. OTP Verification & Providers
+- 6-digit codes generated with Python's CSPRNG (`secrets.randbelow`), stored SHA-256 hashed, expiring in 10 minutes (max 5 attempts).
+- Pluggable `OTPProvider`: `ConsoleOTPProvider` (local dev server logs), `SMTPEmailOTPProvider` (`SMTP_*` env vars), and `SMSProviderStub` (Twilio/MSG91 env vars). In production without SMS configured, falls back to email OTP; if neither is configured, returns a clear `503` message instead of silently skipping verification.
+
+### 4. Demo Mode (Synthetic Demo Data Only)
+Demo accounts are **for evaluation/demo purposes only** (`is_demo=True`, exempt from OTP) and are accessible via the **"Try Demo Mode"** button on `/login`:
+- **Demo Farmer**: `+919876543210` / `DEMO_FARMER_PASSWORD` (default `DemoFarmer@2026`)
+- **Demo Bank Officer (SBI)**: `officer.durg@sbi.co.in` / `DEMO_OFFICER_PASSWORD` (default `DemoOfficer@2026`)
+- **Demo Admin**: `admin@kisanverify.local` / `DEMO_ADMIN_PASSWORD` (default `DemoAdmin@2026`)
+
+---
+
 ## 🌐 Production Deployment Architecture
 
 KisanVerify is deployed across high-availability cloud platforms:

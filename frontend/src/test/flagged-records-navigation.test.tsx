@@ -260,11 +260,30 @@ describe('Flagged Records Verification and Navigation', () => {
 
     // Should redirect to login page
     await waitFor(() => {
-      expect(screen.getByText(/1-click quick demo/i)).toBeInTheDocument();
+      expect(screen.getByText(/Try Demo Mode/i)).toBeInTheDocument();
     });
 
-    // Click "Launch" to log in
-    const launchBtn = screen.getByRole('button', { name: /launch/i });
+    // Mock demoLogin and click Demo Farmer
+    const { authApi } = await import('../services/authApi');
+    vi.spyOn(authApi, 'demoLogin').mockResolvedValueOnce({
+      access_token: 'tok',
+      token_type: 'bearer',
+      expires_in: 900,
+      user: {
+        id: 1,
+        full_name: 'Ramesh Kumar',
+        mobile: '+919876543210',
+        email: null,
+        role: 'farmer',
+        bank_id: null,
+        preferred_language: 'en',
+        farmer_ref: 'FV12345',
+        is_demo: true,
+        mobile_verified: true,
+        email_verified: true,
+      },
+    });
+    const launchBtn = screen.getByRole('button', { name: /Demo Farmer/i });
     fireEvent.click(launchBtn);
 
     // Should return to the original destination (/protected-test)
