@@ -20,6 +20,7 @@ export const DraftLanguageBanner: React.FC = () => {
 
   return (
     <aside
+      data-testid="draft-language-banner"
       aria-label="Language translation disclaimer"
       className="bg-amber-50 dark:bg-amber-950/80 border-b border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs px-3 py-1.5 flex items-center justify-between z-40 transition-all"
     >

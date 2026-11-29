@@ -336,6 +336,75 @@ KisanVerify features an intelligent, multi-turn AI Voice Call Support system spe
 
 ---
 
+## 🌐 Multilingual Architecture (11 Regional Indian Languages)
+
+KisanVerify features a comprehensive internationalization (i18n) framework powered by `react-i18next`, with namespace-based string catalogs, per-script typography, and an automated verification suite.
+
+### Supported Languages & Review Status
+
+| Language | Code | Script | Review Status | Reviewed By / Source | TTS Audio Availability |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **English** | `en` | Latin | **Reviewed** | KisanVerify Team | Available (`en-IN`) |
+| **हिन्दी (Hindi)** | `hi` | Devanagari | **Reviewed** | Agricultural Domain Reviewer | Available (`hi-IN`) |
+| **मराठी (Marathi)** | `mr` | Devanagari | *Machine Draft* | Automated Translation | Available (`mr-IN`) |
+| **ગુજરાતી (Gujarati)** | `gu` | Gujarati | *Machine Draft* | Automated Translation | Available (`gu-IN`) |
+| **ਪੰਜਾਬੀ (Punjabi)** | `pa` | Gurmukhi | *Machine Draft* | Automated Translation | Available (`pa-IN`) |
+| **বাংলা (Bengali)** | `bn` | Bengali | *Machine Draft* | Automated Translation | Available (`bn-IN`) |
+| **ଓଡ଼ିଆ (Odia)** | `or` | Odia | *Machine Draft* | Automated Translation | *Transcript Only* (Notice shown) |
+| **தமிழ் (Tamil)** | `ta` | Tamil | *Machine Draft* | Automated Translation | Available (`ta-IN`) |
+| **తెలుగు (Telugu)** | `te` | Telugu | *Machine Draft* | Automated Translation | Available (`te-IN`) |
+| **ಕನ್ನಡ (Kannada)** | `kn` | Kannada | *Machine Draft* | Automated Translation | Available (`kn-IN`) |
+| **മലയാളം (Malayalam)** | `ml` | Malayalam | *Machine Draft* | Automated Translation | Available (`ml-IN`) |
+
+> [!NOTE]
+> **Draft Language Disclaimer**: For all regional languages marked *Machine Draft*, a prominent disclaimer banner (`DraftLanguageBanner`) appears at the top of the screen: *"Translation in review: Please verify critical scheme figures with your bank branch or the official portal."* This banner is absent for reviewed languages (`en`, `hi`).
+
+> [!IMPORTANT]
+> **Deterministic Calculation Guarantee**: All numbers, subsidy amounts, interest rates, and loan reconciliation figures are computed deterministically in Python. The AI never alters, rounds, or calculates numbers. Financial numbers use Indian comma grouping (e.g., `₹1,25,000`).
+
+---
+
+### How to Add a New Language (5-Step Checklist)
+
+Adding any new Indian regional language requires only adding one folder and registering its metadata:
+
+1. **Step 1: Copy the English Baseline Directory**
+   ```bash
+   cp -r frontend/src/locales/en frontend/src/locales/{lang_code}
+   ```
+2. **Step 2: Translate Namespaces Using the Approved Glossary**
+   Translate strings in the 16 namespace files (`common.json`, `nav.json`, `loans.json`, `msp.json`, `insurance.json`, etc.) following [frontend/src/locales/glossary.md](frontend/src/locales/glossary.md). Maintain neutral, non-accusatory terminology (use *"difference"* or *"may need review"*, never accusatory words like *"fraud"*).
+3. **Step 3: Set `_meta` Review Status in All JSON Files**
+   In each translated JSON file, set the review status metadata:
+   ```json
+   "_meta": {
+     "language": "mr",
+     "namespace": "loans",
+     "review_status": "machine_draft",
+     "reviewed_by": null,
+     "last_updated": "2026-11-29"
+   }
+   ```
+4. **Step 4: Register in `frontend/src/lib/languages.ts`**
+   Add the language entry to `LANGUAGE_REGISTRY` with its code, native script name, font family, and TTS availability flag (`ttsSupported: true` or `false`).
+5. **Step 5: Verify Integrity with Automated CI Tooling**
+   ```bash
+   npm --prefix frontend run i18n:check
+   ```
+   The checker verifies 100% key parity across all 16 namespaces and flags any missing keys, extra keys, or mismatched `{{placeholder}}` variables.
+
+---
+
+### Typography, Font Licensing & PDF Multi-Script Rendering
+
+- **Web Typography**: Google Fonts (`Noto Sans` family) loaded for all 9 Indic scripts:
+  - Noto Sans Devanagari, Gujarati, Gurmukhi, Bengali, Oriya, Tamil, Telugu, Kannada, Malayalam.
+  - Licensed under the open-source **SIL Open Font License (OFL)**.
+  - Script-specific CSS `:lang()` selectors with increased `line-height` (1.5 - 1.65) to eliminate matra clipping.
+- **PDF Report Rendering**: Multi-script PDF exports utilize `Nirmala.ttc` (subfontIndex=0) registered in ReportLab, correctly rendering all 9 Indic scripts and complex ligatures without box artifacts (`.notdef`).
+
+---
+
 ## 🎬 End-to-End Demo Walkthrough
 
 1. **Login & Role Selection**:
