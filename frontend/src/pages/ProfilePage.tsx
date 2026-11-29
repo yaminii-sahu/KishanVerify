@@ -60,7 +60,7 @@ import farmerAvatarImg from '../assets/illustrations/farmer-avatar.svg';
 
 export const ProfilePage: React.FC = () => {
   const { t, language } = useLanguage();
-  const { farmer, switchRole, updateFarmerAvatar } = useAuth();
+  const { farmer, updateFarmerAvatar, logout } = useAuth();
   const navigate = useNavigate();
   const isHi = language === 'hi';
 

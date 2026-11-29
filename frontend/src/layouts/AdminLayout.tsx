@@ -25,7 +25,7 @@ import { SUPPORTED_LANGUAGES } from '../lib/languages';
 import { Globe } from 'lucide-react';
 
 export const AdminLayout: React.FC = () => {
-  const { user, switchRole } = useAuth();
+  const { user, role, isDemoMode, logout } = useAuth();
   const { language, toggleLanguage } = useLanguage();
   const navigate = useNavigate();
   const [selectedDistrict, setSelectedDistrict] = useState('Durg');
@@ -52,9 +52,9 @@ export const AdminLayout: React.FC = () => {
           </div>
 
           <div className="px-6 py-3 bg-white/5 border-b border-white/10 text-xs flex items-center justify-between text-tint">
-            <span>Bank Officer Console</span>
+            <span>{role === 'admin' ? 'System Admin' : 'Bank Officer Console'}</span>
             <span className="px-2 py-0.5 rounded-full bg-white/15 text-white font-mono text-[10px]">
-              SBI • Durg
+              {user.bank_id || 'All Banks'}
             </span>
           </div>
 
@@ -86,21 +86,11 @@ export const AdminLayout: React.FC = () => {
         {/* Bottom Actions */}
         <div className="p-4 border-t border-white/10 space-y-2 mt-auto">
           <button
-            onClick={() => {
-              switchRole('farmer');
-              navigate('/farmer');
+            onClick={async () => {
+              await logout();
+              navigate('/login', { replace: true });
             }}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold border border-white/20 transition-colors"
-          >
-            <ArrowRightLeft className="w-4 h-4" />
-            <span>Switch to Farmer Portal</span>
-          </button>
-
-          <button
-            onClick={() => {
-              navigate('/login');
-            }}
-            className="w-full flex items-center gap-3 px-4 py-2 rounded-xl text-white/70 hover:bg-white/10 hover:text-white text-xs font-medium transition-colors"
+            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-white/85 hover:bg-white/10 hover:text-white text-xs font-semibold transition-colors"
           >
             <LogOut className="w-4 h-4 text-red-300" />
             <span>Sign Out</span>
@@ -116,6 +106,11 @@ export const AdminLayout: React.FC = () => {
 
       {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0">
+        {isDemoMode && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-center text-[11px] font-bold text-amber-900">
+            Demo Mode Active — Demo data, not real records
+          </div>
+        )}
         <DraftLanguageBanner />
         {/* Top Header */}
         <header className="sticky top-0 z-30 bg-warm-bg/95 backdrop-blur-md border-b border-warm-border px-6 py-4 flex items-center justify-between">
@@ -158,26 +153,14 @@ export const AdminLayout: React.FC = () => {
               <span>{activeLang.nativeName}</span>
             </button>
 
-            {/* Quick link back to Farmer */}
-            <button
-              onClick={() => {
-                switchRole('farmer');
-                navigate('/farmer');
-              }}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-sage-100 text-sage-800 border border-sage-300 hover:bg-sage-200 transition-colors"
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-              <span>Farmer View</span>
-            </button>
-
             {/* Admin Avatar */}
             <div className="flex items-center gap-2 pl-2">
               <div className="w-8 h-8 rounded-full bg-sidebar text-white flex items-center justify-center font-bold text-xs">
-                VS
+                {(user.name || 'OF').slice(0, 2).toUpperCase()}
               </div>
               <div className="hidden lg:block text-left">
-                <p className="text-xs font-semibold text-gray-900 leading-none">Vikas Sharma</p>
-                <p className="text-[10px] text-gray-500 mt-0.5">SBI Lead Bank Officer</p>
+                <p className="text-xs font-semibold text-gray-900 leading-none">{user.name}</p>
+                <p className="text-[10px] text-gray-500 mt-0.5">{user.bank_id || user.role}</p>
               </div>
             </div>
           </div>

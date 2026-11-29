@@ -1,7 +1,13 @@
 /**
  * KisanVerify Centralized API Client
- * Base URL defaults to '/api/v1' for Vite dev proxy / production hosting.
+ * ==================================
+ * - Base URL defaults to '/api/v1' (or VITE_API_URL for cross-domain Vercel -> Render)
+ * - Attaches in-memory Bearer access token & `credentials: 'include'`
+ * - Silently refreshes once on 401; dispatches `kisanverify:auth-expired` if refresh fails
+ * - Never redirects to login on 403, 404, or 500
  */
+
+import { getAccessToken, setAccessToken } from './tokenStore';
 
 export const BASE_API_URL = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/$/, '');
 
@@ -11,7 +17,6 @@ export interface ApiToastMessage {
   type: 'error' | 'warning' | 'info' | 'success';
 }
 
-// Global toast listener mechanism for non-blocking UI notifications
 type ToastListener = (toast: ApiToastMessage) => void;
 const toastListeners: Set<ToastListener> = new Set();
 
@@ -30,7 +35,6 @@ export function emitApiToast(message: string, type: ApiToastMessage['type'] = 'e
   };
   toastListeners.forEach((listener) => listener(toast));
 
-  // Also dispatch a browser custom event for maximum interoperability
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('kisanverify:toast', { detail: toast }));
   }
@@ -48,9 +52,77 @@ export class ApiError extends Error {
   }
 }
 
+let inflightRefresh: Promise<string | null> | null = null;
+
+async function trySilentRefresh(): Promise<string | null> {
+  if (inflightRefresh) return inflightRefresh;
+
+  inflightRefresh = (async () => {
+    try {
+      const res = await fetch(`${BASE_API_URL}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) {
+        setAccessToken(null);
+        return null;
+      }
+      const data = await res.json();
+      if (data?.access_token) {
+        setAccessToken(data.access_token);
+        return data.access_token as string;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      inflightRefresh = null;
+    }
+  })();
+
+  return inflightRefresh;
+}
+
+async function authorizedFetch(url: string, init: RequestInit): Promise<Response> {
+  const buildHeaders = (token: string | null): HeadersInit => {
+    const base: Record<string, string> = {};
+    if (init.headers) {
+      const h = new Headers(init.headers);
+      h.forEach((v, k) => {
+        base[k] = v;
+      });
+    }
+    if (token && !base['Authorization']) {
+      base['Authorization'] = `Bearer ${token}`;
+    }
+    return base;
+  };
+
+  let res = await fetch(url, {
+    ...init,
+    credentials: 'include',
+    headers: buildHeaders(getAccessToken()),
+  });
+
+  if (res.status === 401) {
+    const newToken = await trySilentRefresh();
+    if (newToken) {
+      res = await fetch(url, {
+        ...init,
+        credentials: 'include',
+        headers: buildHeaders(newToken),
+      });
+    } else if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('kisanverify:auth-expired'));
+    }
+  }
+
+  return res;
+}
+
 async function handleResponse<T>(res: Response): Promise<T> {
   if (res.ok) {
-    // If empty response (204 No Content)
     if (res.status === 204) {
       return {} as T;
     }
@@ -61,7 +133,6 @@ async function handleResponse<T>(res: Response): Promise<T> {
     return (await res.text()) as unknown as T;
   }
 
-  // Handle standard HTTP error codes
   let errorMessage = `Request failed (${res.status})`;
   let errorData: any = null;
 
@@ -73,7 +144,6 @@ async function handleResponse<T>(res: Response): Promise<T> {
       errorMessage = errorData.message;
     }
   } catch {
-    // Non-JSON error body
     try {
       const text = await res.text();
       if (text) errorMessage = text;
@@ -84,6 +154,8 @@ async function handleResponse<T>(res: Response): Promise<T> {
 
   if (res.status === 401) {
     errorMessage = 'Session expired or unauthorized. Please log in again.';
+  } else if (res.status === 403) {
+    errorMessage = errorData?.detail || 'You do not have permission to access this resource.';
   } else if (res.status === 404) {
     errorMessage = 'Requested record or resource was not found.';
   } else if (res.status >= 500) {
@@ -106,14 +178,12 @@ function normalizeUrl(endpoint: string): string {
     return endpoint;
   }
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  
-  // If endpoint already starts with /api/v1 or /api, avoid duplication
+
   let base = cleanEndpoint;
   if (!cleanEndpoint.startsWith('/api/v1') && !cleanEndpoint.startsWith('/api/')) {
     base = `${BASE_API_URL}${cleanEndpoint}`;
   }
 
-  // Attach lang query parameter if not already present
   if (!base.includes('lang=')) {
     const sep = base.includes('?') ? '&' : '?';
     return `${base}${sep}lang=${encodeURIComponent(getActiveLang())}`;
@@ -125,7 +195,7 @@ export const apiClient = {
   async get<T>(endpoint: string, headers?: HeadersInit): Promise<T> {
     const url = normalizeUrl(endpoint);
     try {
-      const res = await fetch(url, {
+      const res = await authorizedFetch(url, {
         method: 'GET',
         headers: {
           Accept: 'application/json',
@@ -145,7 +215,7 @@ export const apiClient = {
   async post<T>(endpoint: string, body?: any, headers?: HeadersInit): Promise<T> {
     const url = normalizeUrl(endpoint);
     try {
-      const res = await fetch(url, {
+      const res = await authorizedFetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -167,7 +237,7 @@ export const apiClient = {
   async put<T>(endpoint: string, body?: any, headers?: HeadersInit): Promise<T> {
     const url = normalizeUrl(endpoint);
     try {
-      const res = await fetch(url, {
+      const res = await authorizedFetch(url, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -189,7 +259,7 @@ export const apiClient = {
   async patch<T>(endpoint: string, body?: any, headers?: HeadersInit): Promise<T> {
     const url = normalizeUrl(endpoint);
     try {
-      const res = await fetch(url, {
+      const res = await authorizedFetch(url, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -211,7 +281,7 @@ export const apiClient = {
   async delete<T>(endpoint: string, headers?: HeadersInit): Promise<T> {
     const url = normalizeUrl(endpoint);
     try {
-      const res = await fetch(url, {
+      const res = await authorizedFetch(url, {
         method: 'DELETE',
         headers: {
           Accept: 'application/json',
@@ -230,9 +300,8 @@ export const apiClient = {
   async upload<T>(endpoint: string, formData: FormData): Promise<T> {
     const url = normalizeUrl(endpoint);
     try {
-      const res = await fetch(url, {
+      const res = await authorizedFetch(url, {
         method: 'POST',
-        // Notice: Content-Type omitted so browser sets multipart boundary automatically
         body: formData,
       });
       return await handleResponse<T>(res);
@@ -247,7 +316,7 @@ export const apiClient = {
   async download(endpoint: string, suggestedFilename?: string): Promise<Blob> {
     const url = normalizeUrl(endpoint);
     try {
-      const res = await fetch(url, {
+      const res = await authorizedFetch(url, {
         method: 'GET',
         headers: {
           Accept: '*/*',
@@ -260,7 +329,6 @@ export const apiClient = {
 
       const blob = await res.blob();
 
-      // Trigger automatic browser download if in window context
       if (typeof window !== 'undefined' && suggestedFilename) {
         const downloadUrl = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -283,7 +351,6 @@ export const apiClient = {
 
   async checkHealth(): Promise<{ status: string; environment?: string; db?: string }> {
     try {
-      // /health is routed at root or via dev proxy
       const res = await fetch('/health');
       if (res.ok) {
         return await res.json();

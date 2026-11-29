@@ -19,7 +19,8 @@ import {
   TrendingUp,
   CloudSun,
   MapPin,
-  PhoneCall
+  PhoneCall,
+  LogOut
 } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { useLanguage } from '../context/LanguageContext';
@@ -33,7 +34,7 @@ import { SUPPORTED_LANGUAGES } from '../lib/languages';
 
 export const FarmerLayout: React.FC = () => {
   const { language, toggleLanguage, t } = useLanguage();
-  const { farmer } = useAuth();
+  const { farmer, isDemoMode, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [notificationOpen, setNotificationOpen] = useState(false);
@@ -136,9 +137,21 @@ export const FarmerLayout: React.FC = () => {
           </nav>
         </div>
 
-        {/* Sidebar Footer with Rolling Field & Tractor Illustration */}
+        {/* Sidebar Footer with Logout & Rolling Field Illustration */}
         <div className="mt-auto relative overflow-hidden pt-3 border-t border-white/10">
-          <div className="px-5 py-2 text-[11px] text-white/70 flex items-center justify-between">
+          <div className="px-4 pb-2">
+            <button
+              onClick={async () => {
+                await logout();
+                navigate('/login', { replace: true });
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-white/85 hover:bg-white/10 hover:text-white text-xs font-semibold transition-colors"
+            >
+              <LogOut className="w-4 h-4 text-red-300" />
+              <span>{language === 'hi' ? 'लॉगआउट करें' : 'Sign Out'}</span>
+            </button>
+          </div>
+          <div className="px-5 py-1.5 text-[11px] text-white/70 flex items-center justify-between">
             <span className="font-medium">KisanVerify</span>
             <span className="px-2 py-0.5 rounded-full bg-white/15 text-white/90 text-[10px] font-mono">
               v1.0
@@ -156,6 +169,13 @@ export const FarmerLayout: React.FC = () => {
       {/* MAIN VIEWPORT (Content + Headers + Mobile Nav)                 */}
       {/* ============================================================== */}
       <div className="flex-1 flex flex-col min-w-0">
+        {isDemoMode && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-center text-[11px] font-bold text-amber-900">
+            {language === 'hi'
+              ? 'डेमो मोड सक्रिय — यह केवल डेमो डेटा है, वास्तविक रिकॉर्ड नहीं'
+              : 'Demo Mode Active — Demo data, not real records'}
+          </div>
+        )}
         <DraftLanguageBanner />
         
         {/* ============================================================ */}

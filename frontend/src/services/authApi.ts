@@ -6,16 +6,9 @@
  */
 
 import { BASE_API_URL } from '../lib/api';
+import { getAccessToken, setAccessToken } from '../lib/tokenStore';
 
-let inMemoryAccessToken: string | null = null;
-
-export function setAccessToken(token: string | null): void {
-  inMemoryAccessToken = token;
-}
-
-export function getAccessToken(): string | null {
-  return inMemoryAccessToken;
-}
+export { getAccessToken, setAccessToken };
 
 export interface AuthUserDTO {
   id: number;
@@ -99,8 +92,9 @@ async function authFetch<T>(path: string, options: RequestInit = {}): Promise<T>
     ...(options.body ? { 'Content-Type': 'application/json' } : {}),
     ...(options.headers as Record<string, string>),
   };
-  if (inMemoryAccessToken && !headers['Authorization']) {
-    headers['Authorization'] = `Bearer ${inMemoryAccessToken}`;
+  const token = getAccessToken();
+  if (token && !headers['Authorization']) {
+    headers['Authorization'] = `Bearer ${token}`;
   }
 
   let res: Response;

@@ -49,6 +49,7 @@ import { AdminReportsPage } from './pages/AdminReportsPage';
 import { AdminSettingsPage } from './pages/AdminSettingsPage';
 import { ApiToastContainer } from './components/ApiToastContainer';
 import { ServerReadinessGate } from './components/ServerReadinessGate';
+import { RequireAuth } from './components/auth/RequireAuth';
 
 export default function App() {
   return (
@@ -69,7 +70,14 @@ export default function App() {
             <Route path="/accept-invite" element={<AcceptInvitePage />} />
 
             {/* Farmer Portal (Mobile Bottom Tab Bar + Desktop Sidebar Layout) */}
-            <Route path="/farmer" element={<FarmerLayout />}>
+            <Route
+              path="/farmer"
+              element={
+                <RequireAuth allowedRoles={['farmer']}>
+                  <FarmerLayout />
+                </RequireAuth>
+              }
+            >
               <Route index element={<FarmerHomePage />} />
               <Route path="schemes" element={<SchemesPage />} />
               <Route path="loan-verify" element={<LoanVerificationPage />} />
@@ -93,15 +101,36 @@ export default function App() {
             {/* Direct convenience aliases */}
             <Route path="/loan-verification" element={<Navigate to="/farmer/loan-verify" replace />} />
             <Route path="/msp-verification" element={<Navigate to="/farmer/msp-verify" replace />} />
-            <Route path="/verify/loan/:id" element={<FarmerLayout />}>
+            <Route
+              path="/verify/loan/:id"
+              element={
+                <RequireAuth allowedRoles={['farmer']}>
+                  <FarmerLayout />
+                </RequireAuth>
+              }
+            >
               <Route index element={<LoanVerificationPage />} />
             </Route>
-            <Route path="/verify/msp/:id" element={<FarmerLayout />}>
+            <Route
+              path="/verify/msp/:id"
+              element={
+                <RequireAuth allowedRoles={['farmer']}>
+                  <FarmerLayout />
+                </RequireAuth>
+              }
+            >
               <Route index element={<MSPVerificationPage />} />
             </Route>
 
             {/* Bank / Admin Portal */}
-            <Route path="/admin" element={<AdminLayout />}>
+            <Route
+              path="/admin"
+              element={
+                <RequireAuth allowedRoles={['bank_officer', 'admin']}>
+                  <AdminLayout />
+                </RequireAuth>
+              }
+            >
               <Route index element={<AdminDashboardPage />} />
               <Route path="reports" element={<AdminReportsPage />} />
               <Route path="reports/:reportId" element={<ReportDetailPage />} />
