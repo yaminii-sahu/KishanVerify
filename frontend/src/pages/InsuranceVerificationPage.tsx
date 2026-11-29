@@ -9,7 +9,8 @@ import {
   FileText, 
   HelpCircle, 
   Sparkles,
-  ArrowRight
+  ArrowRight,
+  Download
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useLanguage } from '../context/LanguageContext';
@@ -300,12 +301,24 @@ export const InsuranceVerificationPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     const ref = insuranceRef || 'REP-INS-2024-7711';
-                    window.open(`/api/v1/reports/download/${ref}`, '_blank');
+                    navigate(`/farmer/reports/${ref}`);
                   }}
-                  className="w-full py-3.5 px-6 rounded-2xl bg-forest hover:bg-forest-dark text-white font-semibold text-sm shadow-card flex items-center justify-center gap-2 transition-all cursor-pointer"
+                  className="w-full py-3.5 px-6 rounded-2xl bg-forest hover:bg-forest-light text-white font-semibold text-sm shadow-card flex items-center justify-center gap-2 transition-all cursor-pointer"
                 >
                   <FileText className="w-4 h-4" />
-                  <span>Download Insurance Audit Report (PDF)</span>
+                  <span>{language === 'hi' ? 'विस्तृत बीमा रिपोर्ट देखें' : 'View Detailed Insurance Report'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ref = insuranceRef || 'REP-INS-2024-7711';
+                    window.open(`/api/v1/reports/download/${ref}`, '_blank');
+                  }}
+                  className="w-full py-2.5 px-6 rounded-2xl bg-warm-bg hover:bg-tint text-charcoal border border-warm-border font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                >
+                  <Download className="w-4 h-4 text-forest" />
+                  <span>{language === 'hi' ? 'बीमा ऑडिट पीडीएफ डाउनलोड करें' : 'Download Insurance Audit Report (PDF)'}</span>
                 </button>
 
                 <button

@@ -21,7 +21,7 @@ import {
 import confetti from 'canvas-confetti';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
-import { verifyLoanApi, extractLoanOcrApi, fetchDocumentsApi, fetchVerificationRecordByRefApi, DocumentItem } from '../services/api';
+import { verifyLoanApi, extractLoanOcrApi, fetchDocumentsApi, fetchVerificationRecordByRefApi, getOrCreateReportApi, DocumentItem } from '../services/api';
 import { BasisOfCheckCard } from '../components/BasisOfCheckCard';
 import { AudioSummaryPlayer } from '../components/AudioSummaryPlayer';
 import { LoanProductsTab } from '../components/LoanProductsTab';
@@ -837,11 +837,18 @@ export const LoanVerificationPage: React.FC = () => {
               <div className="space-y-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => navigate('/farmer/reports')}
+                  onClick={async () => {
+                    try {
+                      const res = await getOrCreateReportApi({ record_type: 'loan', record_ref: 'LN-2024-8812', farmer_id: farmer.farmerId });
+                      navigate(`/farmer/reports/${res.report_ref}`);
+                    } catch {
+                      navigate('/farmer/reports/REP-LN-2025-01');
+                    }
+                  }}
                   className="w-full h-[48px] py-3 px-6 rounded-xl bg-forest hover:bg-forest-dark text-white font-bold text-sm shadow-soft flex items-center justify-center gap-2 transition-all active:scale-98"
                 >
                   <FileText className="w-4 h-4" />
-                  <span>View Detailed Report</span>
+                  <span>{language === 'hi' ? 'विस्तृत रिपोर्ट देखें' : 'View Detailed Report'}</span>
                 </button>
 
                 <button

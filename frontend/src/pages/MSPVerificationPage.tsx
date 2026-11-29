@@ -16,7 +16,7 @@ import {
 import confetti from 'canvas-confetti';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
-import { verifyMspApi, fetchVerificationRecordByRefApi } from '../services/api';
+import { verifyMspApi, fetchVerificationRecordByRefApi, getOrCreateReportApi } from '../services/api';
 import { BasisOfCheckCard } from '../components/BasisOfCheckCard';
 import { AudioSummaryPlayer } from '../components/AudioSummaryPlayer';
 import { MSPTimelineView } from '../components/MSPTimelineView';
@@ -618,11 +618,18 @@ export const MSPVerificationPage: React.FC = () => {
                 </button>
 
                 <button
-                  onClick={() => navigate('/farmer/reports')}
-                  className="w-full py-3.5 px-6 rounded-2xl bg-sage-600 hover:bg-sage-700 text-white font-semibold text-sm shadow-card flex items-center justify-center gap-2 transition-all"
+                  onClick={async () => {
+                    try {
+                      const res = await getOrCreateReportApi({ record_type: 'msp', record_ref: 'REC-PTN-2024-441', farmer_id: farmer.farmerId });
+                      navigate(`/farmer/reports/${res.report_ref}`);
+                    } catch {
+                      navigate('/farmer/reports/REP-MSP-2024-441');
+                    }
+                  }}
+                  className="w-full py-3.5 px-6 rounded-2xl bg-forest hover:bg-forest-light text-white font-semibold text-sm shadow-card flex items-center justify-center gap-2 transition-all cursor-pointer"
                 >
                   <FileText className="w-4 h-4" />
-                  <span>Download MSP Report</span>
+                  <span>{language === 'hi' ? 'विस्तृत एमएसपी रिपोर्ट देखें' : 'View Detailed MSP Report'}</span>
                 </button>
 
                 {result.is_flagged && (

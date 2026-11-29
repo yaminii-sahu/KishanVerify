@@ -97,6 +97,7 @@ export default function App() {
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<AdminDashboardPage />} />
               <Route path="reports" element={<AdminReportsPage />} />
+              <Route path="reports/:reportId" element={<ReportDetailPage />} />
               <Route path="complaints" element={<AdminComplaintsPage />} />
               <Route path="analytics" element={<AdminAnalyticsPage />} />
               <Route path="settings" element={<AdminSettingsPage />} />

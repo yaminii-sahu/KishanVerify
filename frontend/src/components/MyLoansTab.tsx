@@ -23,7 +23,7 @@ import { useNavigate } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
-import { fetchMyLoansApi, fetchLoanApplicationsApi, reverifyLoanApi, MyLoanItem, LoanApplicationItem } from '../services/api';
+import { fetchMyLoansApi, fetchLoanApplicationsApi, getOrCreateReportApi, reverifyLoanApi, MyLoanItem, LoanApplicationItem } from '../services/api';
 import { AudioSummaryPlayer } from './AudioSummaryPlayer';
 import { BasisOfCheckCard } from './BasisOfCheckCard';
 
@@ -634,7 +634,14 @@ export const MyLoansTab: React.FC<MyLoansTabProps> = ({ onCheckNewLoan }) => {
                     </button>
 
                     <button
-                      onClick={() => navigate('/farmer/reports')}
+                      onClick={async () => {
+                        try {
+                          const res = await getOrCreateReportApi({ record_type: 'loan', record_ref: loan.loan_ref, farmer_id: farmer.farmerId });
+                          navigate(`/farmer/reports/${res.report_ref}`);
+                        } catch {
+                          navigate('/farmer/reports/REP-LN-2025-01');
+                        }
+                      }}
                       className="px-3 py-1.5 rounded-lg bg-warm-bg hover:bg-tint text-charcoal font-semibold text-xs border border-warm-border flex items-center gap-1.5 transition-colors"
                     >
                       <FileText className="w-3.5 h-3.5 text-muted" />

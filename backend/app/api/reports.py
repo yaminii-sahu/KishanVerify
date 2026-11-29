@@ -1,7 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+from pydantic import BaseModel
 import io
+import datetime
+from typing import Optional
 
 from app.core.database import get_db
 from app.models.models import Farmer, Report, Loan, MSPRecord, InsuranceRecord
@@ -10,6 +13,105 @@ from app.services.verification_engine import verify_loan, verify_msp, verify_ins
 from app.i18n import get_locale
 
 router = APIRouter(prefix="/reports", tags=["Reports & PDF Generation"])
+
+class GetOrCreateReportRequest(BaseModel):
+    farmer_id: Optional[str] = "FV12345"
+    record_type: str # "loan", "msp", "insurance"
+    record_ref: Optional[str] = None
+
+@router.post("/get-or-create")
+def get_or_create_report(req: GetOrCreateReportRequest, db: Session = Depends(get_db)):
+    """
+    Idempotently returns an existing report or creates a new report for the given record reference.
+    """
+    farmer = db.query(Farmer).filter_by(farmer_id=req.farmer_id).first()
+    if not farmer:
+        farmer = db.query(Farmer).first()
+
+    clean_type = req.record_type.lower()
+    report = None
+
+    if req.record_ref:
+        report = db.query(Report).filter(
+            (Report.record_ref == req.record_ref) | (Report.report_ref == req.record_ref)
+        ).first()
+
+    if not report and farmer:
+        if clean_type == "loan":
+            report = db.query(Report).filter_by(farmer_id=farmer.id, record_type="Loan").first()
+        elif clean_type == "msp":
+            report = db.query(Report).filter_by(farmer_id=farmer.id, record_type="MSP").first()
+        elif clean_type == "insurance":
+            report = db.query(Report).filter_by(farmer_id=farmer.id, record_type="Insurance").first()
+
+    if not report:
+        now_str = datetime.datetime.now().strftime("%d %b %Y")
+        if clean_type == "msp":
+            ref = req.record_ref or "REC-PTN-2024-441"
+            rep_ref = f"REP-MSP-{ref.split('-')[-1]}" if "REP" not in ref else ref
+            report = Report(
+                report_ref=rep_ref,
+                farmer_id=farmer.id if farmer else 1,
+                title="MSP Procurement & Payment Verification Report",
+                title_hi="एमएसपी उपार्जन एवं भुगतान सत्यापन रिपोर्ट",
+                report_type="MSP Payment Verification",
+                record_type="MSP",
+                record_ref=req.record_ref or "REC-PTN-2024-441",
+                status="Needs Review",
+                difference_amount=10000.0,
+                summary="Payment difference of ₹10,000 flagged for Paddy Common procurement.",
+                file_size="1.1 MB",
+                report_date=now_str,
+            )
+        elif clean_type == "insurance":
+            ref = req.record_ref or "CLM-PMFBY-2024-7711"
+            rep_ref = f"REP-INS-{ref.split('-')[-1]}" if "REP" not in ref else ref
+            report = Report(
+                report_ref=rep_ref,
+                farmer_id=farmer.id if farmer else 1,
+                title="PMFBY Crop Loss Assessment & Payout Audit Report",
+                title_hi="प्रधानमंत्री फसल बीमा योजना दावा सत्यापन रिपोर्ट",
+                report_type="Insurance Claim Verification",
+                record_type="Insurance",
+                record_ref=req.record_ref or "CLM-PMFBY-2024-7711",
+                status="Needs Review",
+                difference_amount=10000.0,
+                summary="PMFBY yield loss settlement audit report.",
+                file_size="1.4 MB",
+                report_date=now_str,
+            )
+        else: # loan
+            ref = req.record_ref or "LN-2024-8812"
+            rep_ref = f"REP-LN-{ref.split('-')[-1]}" if "REP" not in ref else ref
+            report = Report(
+                report_ref=rep_ref,
+                farmer_id=farmer.id if farmer else 1,
+                title="Kisan Credit Card (KCC) Loan Verification Report",
+                title_hi="किसान क्रेडिट कार्ड (केसीसी) ऋण सत्यापन रिपोर्ट",
+                report_type="Loan Verification",
+                record_type="Loan",
+                record_ref=req.record_ref or "LN-2024-8812",
+                status="Needs Review",
+                difference_amount=10000.0,
+                summary="Sanctioned vs disbursed amount and statutory processing fee audit.",
+                file_size="1.2 MB",
+                report_date=now_str,
+            )
+        db.add(report)
+        db.commit()
+        db.refresh(report)
+
+    return {
+        "id": report.id,
+        "report_ref": report.report_ref,
+        "record_ref": report.record_ref,
+        "report_type": report.report_type,
+        "record_type": report.record_type,
+        "title": report.title,
+        "title_hi": report.title_hi,
+        "status": report.status,
+        "download_url": f"/api/v1/reports/download/{report.report_ref}",
+    }
 
 @router.get("/farmer/{farmer_id}")
 def list_farmer_reports(farmer_id: str, db: Session = Depends(get_db)):
@@ -45,7 +147,9 @@ def get_report_detail(report_ref: str, db: Session = Depends(get_db)):
     Includes itemized deductions, step-by-step arithmetic, cited statutory sources,
     and pre-filled grievance parameters.
     """
-    report = db.query(Report).filter_by(report_ref=report_ref).first()
+    report = db.query(Report).filter(
+        (Report.report_ref == report_ref) | (Report.record_ref == report_ref)
+    ).first()
     farmer = db.query(Farmer).first()
 
     is_msp = "MSP" in report_ref or (report and "MSP" in report.report_type)
@@ -179,7 +283,9 @@ def download_report_pdf(
     Generate and stream the ReportLab PDF on demand.
     Accepts report reference IDs such as REP-LN-2025-01 or audit reference codes.
     """
-    report = db.query(Report).filter_by(report_ref=report_ref).first()
+    report = db.query(Report).filter(
+        (Report.report_ref == report_ref) | (Report.record_ref == report_ref)
+    ).first()
     farmer = db.query(Farmer).first()
 
     if report:

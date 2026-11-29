@@ -2836,6 +2836,22 @@ export function getExportCsvUrl(district?: string): string {
   return `${BASE_API_URL}/admin/export-csv${query}`;
 }
 
+export async function getOrCreateReportApi(payload: {
+  record_type: 'loan' | 'msp' | 'insurance';
+  record_ref?: string;
+  farmer_id?: string;
+}): Promise<{ report_ref: string; id?: number; report_type?: string }> {
+  try {
+    return await apiClient.post<any>('/reports/get-or-create', payload);
+  } catch (err) {
+    console.warn('Backend get-or-create report API offline, returning deterministic fallback', err);
+    const prefix = payload.record_type === 'msp' ? 'REP-MSP-2024-441' :
+                   payload.record_type === 'insurance' ? 'REP-INS-2024-7711' :
+                   'REP-LN-2025-01';
+    return { report_ref: prefix, report_type: payload.record_type };
+  }
+}
+
 export async function fetchReportDetailApi(reportRef: string) {
   try {
     return await apiClient.get<any>(`/reports/detail/${reportRef}`);
