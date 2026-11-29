@@ -29,6 +29,8 @@ from reportlab.lib.units import inch
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
+from app.i18n import localize_loan_reason, localize_msp_reason, localize_claim_reason
+
 # ---------------------------------------------------------------------------
 # Font Initialization (Devanagari / UTF-8 Support)
 # ---------------------------------------------------------------------------
@@ -39,21 +41,24 @@ FONT_BOLD = "Helvetica-Bold"
 def init_fonts():
     global FONT_REGULAR, FONT_BOLD
     font_candidates = [
-        ("C:/Windows/Fonts/mangal.ttf", "C:/Windows/Fonts/mangalb.ttf"),
-        ("C:/Windows/Fonts/Nirmala.ttc", "C:/Windows/Fonts/NirmalaB.ttc"),
-        ("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf", "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf"),
-        ("/usr/share/fonts/truetype/freefont/FreeSans.ttf", "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf"),
+        # Nirmala UI natively supports all 11 Indic scripts on Windows
+        ("C:/Windows/Fonts/Nirmala.ttc", 0),
+        ("C:/Windows/Fonts/mangal.ttf", None),
+        ("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf", None),
+        ("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", None),
+        ("/usr/share/fonts/truetype/freefont/FreeSans.ttf", None),
     ]
-    for reg, bld in font_candidates:
+    for reg, sub_idx in font_candidates:
         if os.path.exists(reg):
             try:
-                pdfmetrics.registerFont(TTFont("DevanagariFont", reg))
-                if os.path.exists(bld):
-                    pdfmetrics.registerFont(TTFont("DevanagariFont-Bold", bld))
-                    FONT_BOLD = "DevanagariFont-Bold"
+                if sub_idx is not None:
+                    pdfmetrics.registerFont(TTFont("IndicFont", reg, subfontIndex=sub_idx))
+                    pdfmetrics.registerFont(TTFont("IndicFont-Bold", reg, subfontIndex=sub_idx))
                 else:
-                    FONT_BOLD = "DevanagariFont"
-                FONT_REGULAR = "DevanagariFont"
+                    pdfmetrics.registerFont(TTFont("IndicFont", reg))
+                    pdfmetrics.registerFont(TTFont("IndicFont-Bold", reg))
+                FONT_REGULAR = "IndicFont"
+                FONT_BOLD = "IndicFont-Bold"
                 break
             except Exception:
                 continue
@@ -261,6 +266,7 @@ def generate_loan_report_pdf(
     reasons: List[str],
     sources: Optional[List[Dict[str, Any]]] = None,
     loan_date: str = "12-03-2024",
+    locale: str = "en",
 ) -> bytes:
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36)
@@ -372,6 +378,10 @@ def generate_loan_report_pdf(
     story.append(Paragraph("4. Procedural Explanations for Identified Variance", styles["section"]))
     for r in reasons:
         story.append(Paragraph(f"• {r}", styles["body"]))
+        if locale != "en":
+            loc_r = localize_loan_reason(r, locale)
+            if loc_r and loc_r != r:
+                story.append(Paragraph(f"&nbsp;&nbsp;&nbsp;<i>({loc_r})</i>", styles["body"]))
         story.append(Spacer(1, 1.5))
     story.append(Spacer(1, 8))
 
@@ -418,6 +428,7 @@ def generate_msp_report_pdf(
     season: str = "Kharif 2024-25",
     reasons: Optional[List[str]] = None,
     sources: Optional[List[Dict[str, Any]]] = None,
+    locale: str = "en",
 ) -> bytes:
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36)
@@ -540,6 +551,10 @@ def generate_msp_report_pdf(
     ]
     for r in msp_reasons:
         story.append(Paragraph(f"• {r}", styles["body"]))
+        if locale != "en":
+            loc_r = localize_msp_reason(r, locale)
+            if loc_r and loc_r != r:
+                story.append(Paragraph(f"&nbsp;&nbsp;&nbsp;<i>({loc_r})</i>", styles["body"]))
         story.append(Spacer(1, 1.5))
     story.append(Spacer(1, 8))
 
@@ -585,6 +600,7 @@ def generate_insurance_report_pdf(
     reason_codes: Optional[List[str]] = None,
     sources: Optional[List[Dict[str, Any]]] = None,
     timeline_events: Optional[List[Dict[str, Any]]] = None,
+    locale: str = "en",
 ) -> bytes:
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36)
@@ -727,6 +743,10 @@ def generate_insurance_report_pdf(
     ]
     for r in ins_reasons:
         story.append(Paragraph(f"• {r}", styles["body"]))
+        if locale != "en":
+            loc_r = localize_claim_reason(r, locale).get("label") or r
+            if loc_r and loc_r != r:
+                story.append(Paragraph(f"&nbsp;&nbsp;&nbsp;<i>({loc_r})</i>", styles["body"]))
         story.append(Spacer(1, 1.5))
     story.append(Spacer(1, 8))
 
@@ -770,7 +790,8 @@ def generate_verification_pdf(
     disbursed_or_actual: float,
     difference: float,
     reasons: list,
-    extra_details: dict = None
+    extra_details: dict = None,
+    locale: str = "en",
 ) -> bytes:
     """
     Unified dispatcher: Routes to specialized Loan or MSP template.
@@ -799,6 +820,7 @@ def generate_verification_pdf(
             procurement_center=proc_center,
             reasons=reasons,
             sources=sources,
+            locale=locale,
         )
 
     if "Insurance" in report_type or "Claim" in report_type or "INS" in report_ref:
@@ -833,6 +855,7 @@ def generate_verification_pdf(
             reason_codes=reason_codes,
             sources=sources,
             timeline_events=timeline_events,
+            locale=locale,
         )
 
     # Default to Loan template
@@ -857,4 +880,5 @@ def generate_verification_pdf(
         status=status,
         reasons=reasons,
         sources=sources,
+        locale=locale,
     )

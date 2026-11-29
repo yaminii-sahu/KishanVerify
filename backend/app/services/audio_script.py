@@ -7,7 +7,7 @@ Converts currency amounts phonetically into words (e.g. ₹10,000 -> "दस ह
 Includes sentence-level chunking for live UI transcript highlighting.
 """
 
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Tuple, Optional
 
 
 HINDI_NUMBERS = {
@@ -250,6 +250,128 @@ def generate_loan_script(
     }
 
 
+# ---------------------------------------------------------------------------
+# CROP INSURANCE CLAIM SCRIPT GENERATOR
+# ---------------------------------------------------------------------------
+
+def generate_claim_script(
+    crop: str,
+    sum_insured: float,
+    loss_pct: float,
+    expected_claim: float,
+    amount_received: float,
+    difference: float,
+    language: str = "hi"
+) -> Dict[str, Any]:
+    """
+    Generates a 30-50 second spoken summary for crop insurance claim verification.
+    """
+    diff = round(expected_claim - amount_received, 2)
+    is_flagged = diff > 0
+
+    exp_hi = number_to_hindi_words(expected_claim)
+    rec_hi = number_to_hindi_words(amount_received)
+    diff_hi = number_to_hindi_words(diff)
+
+    exp_en = number_to_english_words(expected_claim)
+    rec_en = number_to_english_words(amount_received)
+    diff_en = number_to_english_words(diff)
+
+    if language == "hi":
+        if is_flagged:
+            sentences = [
+                f"नमस्कार। आपके {crop} की फसल बीमा दावा जांच पूरी हो गई है।",
+                f"{loss_pct} प्रतिशत नुकसान के आकलन के आधार पर गणना की गई अपेक्षित दावा राशि {exp_hi} है।",
+                f"जबकि आपके बैंक खाते में {rec_hi} प्राप्त हुए हैं। इस प्रकार {diff_hi} का अंतर पाया गया है, जिसकी समीक्षा की जानी चाहिए।",
+                "यह गणना प्रधानमंत्री फसल बीमा योजना (पीएमएफबीवाई) के स्थानीय आपदा दिशानिर्देशों के आधार पर की गई है।",
+                "यह अंतर राज्य सरकार की अंशदान सब्सिडी लंबित होने या द्वितीय किश्त समायोजन के कारण हो सकता है।",
+                "आप अपने जिला कृषि अधिकारी से संपर्क कर सकते हैं, अथवा पीएमएफबीवाई टोल-फ्री 14447 पर कॉल कर सकते हैं।",
+            ]
+        else:
+            sentences = [
+                f"नमस्कार। आपके {crop} की फसल बीमा दावा जांच पूरी हो गई है।",
+                f"प्राप्त बीमा राशि {rec_hi} निर्धारित क्षतिपूर्ति {exp_hi} से पूर्णतः मेल खाती है।",
+                "आपका फसल बीमा दावा पूरी तरह सत्यापित है और बैंक में जमा हो चुका है।",
+                "भविष्य के संदर्भ के लिए आप अपनी आधिकारिक सत्यापन रिपोर्ट डाउनलोड कर सकते हैं।",
+            ]
+    elif language == "mr":
+        if is_flagged:
+            sentences = [
+                f"नमस्कार. आपल्या {crop} पीक विमा दाव्याची पडताळणी पूर्ण झाली आहे.",
+                f"{loss_pct} टक्के नुकसानीच्या आधारावर अपेक्षित भरपाई रक्कम ₹{expected_claim:,.2f} आहे.",
+                f"बँक खात्यात ₹{amount_received:,.2f} प्राप्त झाले असून ₹{diff:,.2f} चा फरक आढळला आहे, ज्याचे पुनरावलोकन आवश्यक आहे.",
+                "हा फरक राज्य अनुदान प्रलंबित असल्यामुळे किंवा दुसऱ्या हप्त्यामुळे असू शकतो.",
+                "अधिक माहितीसाठी जिल्हा कृषी कार्यालयाशी किंवा टोल-फ्री 14447 वर संपर्क साधा.",
+            ]
+        else:
+            sentences = [
+                f"नमस्कार. आपल्या {crop} पीक विमा दाव्याची पडताळणी पूर्ण झाली आहे.",
+                f"प्राप्त रक्कम ₹{amount_received:,.2f} नियमानुसार पूर्णपणे बरोबर आहे.",
+                "आपला विमा दावा पूर्णतः सत्यापित झाला आहे.",
+            ]
+    elif language == "ta":
+        if is_flagged:
+            sentences = [
+                f"வணக்கம். உங்கள் {crop} பயிர் காப்பீட்டு உரிமைகோரல் சரிபார்ப்பு முடிந்தது.",
+                f"{loss_pct} சதவீத இழப்பீட்டு மதிப்பீட்டின்படி கணக்கிடப்பட்ட தொகை ₹{expected_claim:,.2f}.",
+                f"வங்கி கணக்கில் வரவு வைக்கப்பட்ட தொகை ₹{amount_received:,.2f}. வேறுபாடு ₹{diff:,.2f} மறுஆய்வு தேவைப்படுகிறது.",
+                "விவரங்களுக்கு மாவட்ட வேளாண்மை அலுவலகத்தை அல்லது 14447 என்ற எண்ணை தொடர்பு கொள்ளவும்.",
+            ]
+        else:
+            sentences = [
+                f"வணக்கம். உங்கள் {crop} பயிர் காப்பீட்டு உரிமைகோரல் சரிபார்ப்பு முடிந்தது.",
+                f"வரவு வைக்கப்பட்ட தொகை ₹{amount_received:,.2f} விதிகளின்படி முழுமையாக பொருந்துகிறது.",
+                "உங்கள் உரிமைகோரல் முழுமையாக சரிபார்க்கப்பட்டது.",
+            ]
+    else:
+        if is_flagged:
+            sentences = [
+                f"Hello. The Pradhan Mantri Fasal Bima Yojana claim check for your {crop} is complete.",
+                f"Based on the {loss_pct} percent assessed loss, the calculated entitlement was {exp_en}.",
+                f"The recorded bank settlement is {rec_en}, leaving an unexplained difference of {diff_en} that may need review.",
+                "This calculation follows official localized calamity guidelines under PMFBY.",
+                "The variance may be due to pending state share subsidy or staged tranche disbursement.",
+                "You can submit a grievance through KisanVerify or call the PMFBY helpline at 14447.",
+            ]
+        else:
+            sentences = [
+                f"Hello. The crop insurance claim check for your {crop} is complete.",
+                f"The received settlement of {rec_en} matches 100 percent of the calculated indemnity {exp_en}.",
+                "Your insurance claim record is fully verified.",
+                "You can download your verified Claim Calculation Report for your records.",
+            ]
+
+    full_text = " ".join(sentences)
+    return {
+        "language": language,
+        "is_flagged": is_flagged,
+        "difference": diff,
+        "sentences": sentences,
+        "full_text": full_text,
+    }
+
+
+def is_tts_supported_for_language(lang: str) -> bool:
+    """
+    Returns True if a real TTS voice is supported for this language.
+    Odia ('or') lacks voice synthesis and returns False.
+    """
+    unsupported = {"or", "odia", "ory"}
+    return lang.lower().split("-")[0] not in unsupported
+
+
+def get_audio_notice_for_language(lang: str) -> Optional[str]:
+    """
+    Returns notice when audio is unavailable in this language.
+    """
+    code = lang.lower().split("-")[0]
+    if code in {"or", "odia"}:
+        return "ଏହି ଭାଷାରେ ଅଡିଓ ଏପର୍ଯ୍ୟନ୍ତ ଉପଲବ୍ଧ ନାହିଁ। ଦୟାକରି ତଳେ ଥିବା ବିବରଣୀ ପଢ଼ନ୍ତୁ। (Audio isn't available in Odia yet. Please read the transcript below.)"
+    if not is_tts_supported_for_language(code):
+        return "Audio isn't available in this language yet. Please read the transcript below."
+    return None
+
+
 def generate_msp_script(
     crop: str,
     quantity_quintals: float,
@@ -328,3 +450,125 @@ def generate_msp_script(
         "sentences": sentences,
         "full_text": full_text,
     }
+
+
+# ---------------------------------------------------------------------------
+# CROP INSURANCE CLAIM SCRIPT GENERATOR
+# ---------------------------------------------------------------------------
+
+def generate_claim_script(
+    crop: str,
+    sum_insured: float,
+    loss_pct: float,
+    expected_claim: float,
+    amount_received: float,
+    difference: float,
+    language: str = "hi"
+) -> Dict[str, Any]:
+    """
+    Generates a 30-50 second spoken summary for crop insurance claim verification.
+    """
+    diff = round(expected_claim - amount_received, 2)
+    is_flagged = diff > 0
+
+    exp_hi = number_to_hindi_words(expected_claim)
+    rec_hi = number_to_hindi_words(amount_received)
+    diff_hi = number_to_hindi_words(diff)
+
+    exp_en = number_to_english_words(expected_claim)
+    rec_en = number_to_english_words(amount_received)
+    diff_en = number_to_english_words(diff)
+
+    if language == "hi":
+        if is_flagged:
+            sentences = [
+                f"नमस्कार। आपके {crop} की फसल बीमा दावा जांच पूरी हो गई है।",
+                f"{loss_pct} प्रतिशत नुकसान के आकलन के आधार पर गणना की गई अपेक्षित दावा राशि {exp_hi} है।",
+                f"जबकि आपके बैंक खाते में {rec_hi} प्राप्त हुए हैं। इस प्रकार {diff_hi} का अंतर पाया गया है, जिसकी समीक्षा की जानी चाहिए।",
+                "यह गणना प्रधानमंत्री फसल बीमा योजना (पीएमएफबीवाई) के स्थानीय आपदा दिशानिर्देशों के आधार पर की गई है।",
+                "यह अंतर राज्य सरकार की अंशदान सब्सिडी लंबित होने या द्वितीय किश्त समायोजन के कारण हो सकता है।",
+                "आप अपने जिला कृषि अधिकारी से संपर्क कर सकते हैं, अथवा पीएमएफबीवाई टोल-फ्री 14447 पर कॉल कर सकते हैं।",
+            ]
+        else:
+            sentences = [
+                f"नमस्कार। आपके {crop} की फसल बीमा दावा जांच पूरी हो गई है।",
+                f"प्राप्त बीमा राशि {rec_hi} निर्धारित क्षतिपूर्ति {exp_hi} से पूर्णतः मेल खाती है।",
+                "आपका फसल बीमा दावा पूरी तरह सत्यापित है और बैंक में जमा हो चुका है।",
+                "भविष्य के संदर्भ के लिए आप अपनी आधिकारिक सत्यापन रिपोर्ट डाउनलोड कर सकते हैं।",
+            ]
+    elif language == "mr":
+        if is_flagged:
+            sentences = [
+                f"नमस्कार. आपल्या {crop} पीक विमा दाव्याची पडताळणी पूर्ण झाली आहे.",
+                f"{loss_pct} टक्के नुकसानीच्या आधारावर अपेक्षित भरपाई रक्कम ₹{expected_claim:,.2f} आहे.",
+                f"बँक खात्यात ₹{amount_received:,.2f} प्राप्त झाले असून ₹{diff:,.2f} चा फरक आढळला आहे, ज्याचे पुनरावलोकन आवश्यक आहे.",
+                "हा फरक राज्य अनुदान प्रलंबित असल्यामुळे किंवा दुसऱ्या हप्त्यामुळे असू शकतो.",
+                "अधिक माहितीसाठी जिल्हा कृषी कार्यालयाशी किंवा टोल-फ्री 14447 वर संपर्क साधा.",
+            ]
+        else:
+            sentences = [
+                f"नमस्कार. आपल्या {crop} पीक विमा दाव्याची पडताळणी पूर्ण झाली आहे.",
+                f"प्राप्त रक्कम ₹{amount_received:,.2f} नियमानुसार पूर्णपणे बरोबर आहे.",
+                "आपला विमा दावा पूर्णतः सत्यापित झाला आहे.",
+            ]
+    elif language == "ta":
+        if is_flagged:
+            sentences = [
+                f"வணக்கம். உங்கள் {crop} பயிர் காப்பீட்டு உரிமைகோரல் சரிபார்ப்பு முடிந்தது.",
+                f"{loss_pct} சதவீத இழப்பீட்டு மதிப்பீட்டின்படி கணக்கிடப்பட்ட தொகை ₹{expected_claim:,.2f}.",
+                f"வங்கி கணக்கில் வரவு வைக்கப்பட்ட தொகை ₹{amount_received:,.2f}. வேறுபாடு ₹{diff:,.2f} மறுஆய்வு தேவைப்படுகிறது.",
+                "விவரங்களுக்கு மாவட்ட வேளாண்மை அலுவலகத்தை அல்லது 14447 என்ற எண்ணை தொடர்பு கொள்ளவும்.",
+            ]
+        else:
+            sentences = [
+                f"வணக்கம். உங்கள் {crop} பயிர் காப்பீட்டு உரிமைகோரல் சரிபார்ப்பு முடிந்தது.",
+                f"வரவு வைக்கப்பட்ட தொகை ₹{amount_received:,.2f} விதிகளின்படி முழுமையாக பொருந்துகிறது.",
+                "உங்கள் உரிமைகோரல் முழுமையாக சரிபார்க்கப்பட்டது.",
+            ]
+    else:
+        if is_flagged:
+            sentences = [
+                f"Hello. The Pradhan Mantri Fasal Bima Yojana claim check for your {crop} is complete.",
+                f"Based on the {loss_pct} percent assessed loss, the calculated entitlement was {exp_en}.",
+                f"The recorded bank settlement is {rec_en}, leaving an unexplained difference of {diff_en} that may need review.",
+                "This calculation follows official localized calamity guidelines under PMFBY.",
+                "The variance may be due to pending state share subsidy or staged tranche disbursement.",
+                "You can submit a grievance through KisanVerify or call the PMFBY helpline at 14447.",
+            ]
+        else:
+            sentences = [
+                f"Hello. The crop insurance claim check for your {crop} is complete.",
+                f"The received settlement of {rec_en} matches 100 percent of the calculated indemnity {exp_en}.",
+                "Your insurance claim record is fully verified.",
+                "You can download your verified Claim Calculation Report for your records.",
+            ]
+
+    full_text = " ".join(sentences)
+    return {
+        "language": language,
+        "is_flagged": is_flagged,
+        "difference": diff,
+        "sentences": sentences,
+        "full_text": full_text,
+    }
+
+
+def is_tts_supported_for_language(lang: str) -> bool:
+    """
+    Returns True if a real TTS voice is supported for this language.
+    Odia ('or') lacks voice synthesis and returns False.
+    """
+    unsupported = {"or", "odia", "ory"}
+    return lang.lower().split("-")[0] not in unsupported
+
+
+def get_audio_notice_for_language(lang: str) -> Optional[str]:
+    """
+    Returns notice when audio is unavailable in this language.
+    """
+    code = lang.lower().split("-")[0]
+    if code in {"or", "odia"}:
+        return "ଏହି ଭାଷାରେ ଅଡିଓ ଏପର୍ଯ୍ୟନ୍ତ ଉପଲବ୍ଧ ନାହିଁ। ଦୟାକରି ତଳେ ଥିବା ବିବରଣୀ ପଢ଼ନ୍ତୁ। (Audio isn't available in Odia yet. Please read the transcript below.)"
+    if not is_tts_supported_for_language(code):
+        return "Audio isn't available in this language yet. Please read the transcript below."
+    return None

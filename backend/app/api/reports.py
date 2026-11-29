@@ -7,6 +7,7 @@ from app.core.database import get_db
 from app.models.models import Farmer, Report, Loan, MSPRecord, InsuranceRecord
 from app.services.pdf_generator import generate_verification_pdf
 from app.services.verification_engine import verify_loan, verify_msp, verify_insurance
+from app.i18n import get_locale
 
 router = APIRouter(prefix="/reports", tags=["Reports & PDF Generation"])
 
@@ -169,7 +170,11 @@ def get_report_detail(report_ref: str, db: Session = Depends(get_db)):
     }
 
 @router.get("/download/{report_ref}")
-def download_report_pdf(report_ref: str, db: Session = Depends(get_db)):
+def download_report_pdf(
+    report_ref: str,
+    locale: str = Depends(get_locale),
+    db: Session = Depends(get_db)
+):
     """
     Generate and stream the ReportLab PDF on demand.
     Accepts report reference IDs such as REP-LN-2025-01 or audit reference codes.
@@ -260,7 +265,8 @@ def download_report_pdf(report_ref: str, db: Session = Depends(get_db)):
         disbursed_or_actual=disbursed_val,
         difference=diff_val,
         reasons=reasons,
-        extra_details=extra_details
+        extra_details=extra_details,
+        locale=locale,
     )
 
     filename = f"{report_ref}_{report_type.replace(' ', '_')}.pdf"

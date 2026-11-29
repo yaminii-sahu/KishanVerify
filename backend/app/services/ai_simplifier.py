@@ -140,13 +140,32 @@ def detect_intent(message: str, history: Optional[List[ChatMessage]] = None) -> 
 
     # 3. Regex & keyword matching for core intents
 
-    # Greeting (standalone greetings in English, Latin Hinglish, or Devanagari Hindi)
-    devanagari_greetings = ["नमस्ते", "नमस्कार", "प्रणाम", "जय जोहार", "राम राम", "राधे राधे", "हेलो", "हाय"]
-    if msg in devanagari_greetings or any(msg.startswith(g) for g in devanagari_greetings):
+    # Multilingual Greetings across 11 Indian languages
+    multilingual_greetings = [
+        # Hindi & Marathi
+        "नमस्ते", "नमस्कार", "प्रणाम", "जय जोहार", "राम राम", "राधे राधे", "हेलो", "हाय",
+        # Gujarati
+        "નમસ્તે", "કેમ છો", "જય શ્રી કૃષ્ણ",
+        # Punjabi
+        "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ", "ਨਮਸਤੇ",
+        # Bengali
+        "নমস্কার", "কেমন আছেন", "হ্যালো",
+        # Odia
+        "ନମସ୍କାର", "ଜୟ ଜଗନ୍ନାଥ",
+        # Tamil
+        "வணக்கம்",
+        # Telugu
+        "నమస్కారం",
+        # Kannada
+        "ನಮಸ್ಕಾರ",
+        # Malayalam
+        "നമസ്കാരം",
+    ]
+    if msg in multilingual_greetings or any(msg.startswith(g) for g in multilingual_greetings):
         return INTENT_GREETING
 
-    greeting_pattern = r"^(hlo|hello|hi|hey|helo|namaste|namaskar|pranam|pranaam|ram ram|radhe radhe|jai johar|kisanverify|start|shuru|kya haal|good morning|good afternoon|good evening)[\s\.\!\?]*$"
-    if re.match(greeting_pattern, msg) or msg in ["hlo", "hi", "hello", "hey", "namaste", "namaskar"]:
+    greeting_pattern = r"^(hlo|hello|hi|hey|helo|namaste|namaskar|vanakkam|namaskaram|pranam|pranaam|ram ram|radhe radhe|jai johar|sat sri akal|kisanverify|start|shuru|kya haal|good morning|good afternoon|good evening)[\s\.\!\?]*$"
+    if re.match(greeting_pattern, msg) or msg in ["hlo", "hi", "hello", "hey", "namaste", "namaskar", "vanakkam"]:
         return INTENT_GREETING
 
     # How to use / What is KisanVerify
@@ -211,7 +230,8 @@ def detect_intent(message: str, history: Optional[List[ChatMessage]] = None) -> 
     if any(k in msg for k in [
         "grievance", "shikayat", "complaint", "help desk", "dispute",
         "appeal", "shikayat karni", "complaint kaise kare", "shikayat darj",
-        "शिकायत", "शिकायत दर्ज", "समस्या"
+        "शिकायत", "शिकायत दर्ज", "समस्या", "तक्रार", "ફરિયાદ", "ਸ਼ਿਕਾਇਤ",
+        "অভিযোগ", "ଅଭିଯୋଗ", "புகார்", "ఫిర్యాదు", "ದೂರು", "പരാതി"
     ]):
         return INTENT_GRIEVANCE
 
@@ -227,7 +247,8 @@ def detect_intent(message: str, history: Optional[List[ChatMessage]] = None) -> 
     if any(k in msg for k in [
         "document", "dastavej", "kagaz", "praman patra", "checklist",
         "khasra", "rin pustika", "kaun se kagaz", "what documents",
-        "documents required", "kagaz chahiye", "दस्तावेज़", "कागज़", "प्रमाण पत्र", "खसरा"
+        "documents required", "kagaz chahiye", "दस्तावेज़", "कागज़", "प्रमाण पत्र", "खसरा",
+        "कागदपत्रे", "દસ્તાવેજો", "ਦਸਤਾਵੇਜ਼", "নথিপত্র", "ଦସ୍ତାବିଜ", "ஆவணங்கள்", "పత్రాలు", "ದಾಖಲೆಗಳು"
     ]):
         return INTENT_REQUIRED_DOCUMENTS
 
@@ -235,7 +256,8 @@ def detect_intent(message: str, history: Optional[List[ChatMessage]] = None) -> 
     if re.search(r"\b(loan|kcc|karz|rin)\b", msg) or any(k in msg for k in [
         "bank deduction", "approved vs disbursed", "sbi loan", "loan status",
         "loan difference", "loan balance", "rin vivaran", "rin pustika",
-        "ऋण", "कर्ज", "केसीसी", "बैंक कटौती", "ऋण अंतर"
+        "ऋण", "कर्ज", "केसीसी", "बैंक कटौती", "ऋण अंतर",
+        "लोन", "લોન", "ਕਰਜ਼ਾ", "ਕਰਜ਼ੇ", "ਕਰਜ਼", "ঋণ", "ଋଣ", "கடன்", "రుణం", "ಸಾಲ", "വായ്പ"
     ]):
         return INTENT_LOAN_STATUS
 
@@ -244,7 +266,9 @@ def detect_intent(message: str, history: Optional[List[ChatMessage]] = None) -> 
         "msp", "dhan", "gehu", "paddy", "wheat", "procurement", "mandi payment",
         "upajan", "msp rate", "msp difference", "khareedi", "hamali deduction",
         "faq deduction", "dhan ka paisa", "msp ka paisa",
-        "एमएसपी", "धान", "उपार्जन", "मंडी भुगतान", "गेहूं"
+        "एमएसपी", "धान", "उपार्जन", "मंडी भुगतान", "गेहूं",
+        "हमीभाव", "ટેકાના ભાવ", "ਐਮਐਸਪੀ", "ন্যূনতম সহায়ক মূল্য", "ଏମଏସପି",
+        "குறைந்தபட்ச ஆதரவு விலை", "కనీస మద్దతు ధర", "ಬೆಂಬಲ ಬೆಲೆ", "താങ്ങുവില"
     ]):
         return INTENT_MSP_STATUS
 
@@ -252,7 +276,9 @@ def detect_intent(message: str, history: Optional[List[ChatMessage]] = None) -> 
     if any(k in msg for k in [
         "insurance", "bima", "claim", "pmfby", "fasal bima", "crop insurance",
         "claim status", "nuqsaan", "fasal kshati", "under review",
-        "बीमा", "दावा", "फसल बीमा", "फसल नुकसान", "फसल क्षति"
+        "बीमा", "दावा", "फसल बीमा", "फसल नुकसान", "फसल क्षति",
+        "पीक विमा", "પાક વીમો", "ਫਸਲ ਬੀਮਾ", "ফসল বীমা", "ଫସଲ ବୀମା",
+        "பயிர் காப்பீடு", "పంట బీమా", "ಬೆಳೆ ವಿಮೆ", "വിള ഇൻഷുറൻസ്"
     ]):
         return INTENT_INSURANCE_CLAIM_STATUS
 
