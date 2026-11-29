@@ -28,11 +28,13 @@ import {
   Sparkles,
   HelpCircle,
   Clock,
+  Shield,
   Calendar,
   Building,
   RefreshCw,
   Volume2
 } from 'lucide-react';
+import { SecuritySettingsTab } from '../components/auth/SecuritySettingsTab';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { SUPPORTED_LANGUAGES } from '../lib/languages';
@@ -64,7 +66,7 @@ export const ProfilePage: React.FC = () => {
 
   const [profileData, setProfileData] = useState<FarmerProfileData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'personal' | 'lands' | 'banks' | 'identity'>('personal');
+  const [activeTab, setActiveTab] = useState<'personal' | 'lands' | 'banks' | 'identity' | 'security'>('personal');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Settings & Modals state
@@ -524,6 +526,7 @@ export const ProfilePage: React.FC = () => {
           { key: 'lands', label: isHi ? `खेत (${profileData?.land_parcels.length || 0})` : `Lands (${profileData?.land_parcels.length || 0})`, icon: Wheat },
           { key: 'banks', label: isHi ? `बैंक खाते (${profileData?.bank_accounts.length || 0})` : `Bank Accounts (${profileData?.bank_accounts.length || 0})`, icon: Landmark },
           { key: 'identity', label: isHi ? 'पहचान एवं आधार' : 'Identity & Privacy', icon: Lock },
+          { key: 'security', label: isHi ? 'सुरक्षा एवं सत्र' : 'Security & Sessions', icon: Shield },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.key;
@@ -1059,6 +1062,9 @@ export const ProfilePage: React.FC = () => {
         </div>
       )}
 
+      {/* TAB 5: Security & Sessions */}
+      {activeTab === 'security' && <SecuritySettingsTab />}
+
       {/* General Settings Section */}
       <div className="bg-cream-surface rounded-3xl p-6 border border-warm-border shadow-soft space-y-4">
         <h3 className="text-base font-bold text-charcoal">{isHi ? 'ऐप सेटिंग्स' : 'App Preferences'}</h3>
@@ -1104,26 +1110,6 @@ export const ProfilePage: React.FC = () => {
               <div className={`w-5 h-5 rounded-full bg-white transition-transform ${autoReadAudio ? 'translate-x-6' : 'translate-x-0'}`} />
             </button>
           </div>
-
-          {/* Switch Role to Admin */}
-          <button
-            onClick={() => {
-              switchRole('admin');
-              navigate('/admin');
-            }}
-            className="w-full p-4 rounded-2xl bg-warm-bg/40 border border-warm-border/60 flex items-center justify-between hover:bg-warm-bg transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <Landmark className="w-5 h-5 text-forest" />
-              <div className="text-left">
-                <span className="font-bold text-xs sm:text-sm text-charcoal block">
-                  {isHi ? 'बैंक / अधिकारी कंसोल पर स्विच करें' : 'Switch to Bank / Admin Portal'}
-                </span>
-                <span className="text-xs text-charcoal-muted">Demo administrative review workspace</span>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-charcoal-muted" />
-          </button>
         </div>
       </div>
 

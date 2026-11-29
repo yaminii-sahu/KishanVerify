@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import { Settings, Shield, Key, CheckCircle2, Save } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { AdminInvitesPanel } from '../components/auth/AdminInvitesPanel';
 
 export const AdminSettingsPage: React.FC = () => {
+  const { role } = useAuth();
   const [discrepancyThreshold, setDiscrepancyThreshold] = useState('500');
   const [autoEscalateDays, setAutoEscalateDays] = useState('7');
   const [smsAlerts, setSmsAlerts] = useState(true);
@@ -105,6 +108,8 @@ export const AdminSettingsPage: React.FC = () => {
           <span>Save System Policies</span>
         </button>
       </form>
+
+      {role === 'admin' && <AdminInvitesPanel />}
     </div>
   );
 };
