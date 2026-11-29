@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import i18n from '../lib/i18n';
+import i18n, { NAMESPACES } from '../lib/i18n';
 import { Language } from '../types';
 import { formatCurrency as fmtCurrency, formatNumber as fmtNumber, formatDate as fmtDate } from '../lib/formatters';
 
@@ -29,7 +29,7 @@ const LanguageContext = createContext<LanguageContextType>({
 });
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { t: i18nTranslate } = useTranslation();
+  const { t: i18nTranslate } = useTranslation([...NAMESPACES]);
 
   const [language, setLanguageState] = useState<Language>(() => {
     return (localStorage.getItem('kv_lang') as Language) || i18n.language || 'en';
@@ -71,21 +71,26 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const t = (key: string, options?: any): string => {
     if (!key) return '';
 
-    // If key has no namespace prefix and matches common format
-    const hasNamespace = key.includes(':');
-    const lookupKey = hasNamespace ? key : `common:${key}`;
-
-    const res = i18nTranslate(lookupKey, options);
-    if (res && res !== lookupKey) {
-      return String(res);
+    // 1. Explicit namespace syntax (e.g. "nav:home")
+    if (key.includes(':')) {
+      return String(i18nTranslate(key, { ...options, defaultValue: key }) || key);
     }
 
-    // Direct namespace fallback check
-    const parts = key.split('.');
-    if (parts.length === 2) {
-      const nsGuess = `${parts[0]}:${parts[1]}`;
-      const resNs = i18nTranslate(nsGuess, options);
-      if (resNs && resNs !== nsGuess) return String(resNs);
+    // 2. Dot-separated namespace syntax (e.g. "nav.home" -> "nav:home", "home.summary_sub" -> "home:summary_sub")
+    const dotIdx = key.indexOf('.');
+    if (dotIdx > 0) {
+      const ns = key.slice(0, dotIdx);
+      const rest = key.slice(dotIdx + 1);
+      const nsKey = `${ns}:${rest}`;
+      if (i18n.exists(nsKey, options)) {
+        return String(i18nTranslate(nsKey, options));
+      }
+    }
+
+    // 3. Default common namespace
+    const commonKey = `common:${key}`;
+    if (i18n.exists(commonKey, options)) {
+      return String(i18nTranslate(commonKey, options));
     }
 
     return String(i18nTranslate(key, { ...options, defaultValue: key }) || key);
