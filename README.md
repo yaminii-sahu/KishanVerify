@@ -405,6 +405,72 @@ Adding any new Indian regional language requires only adding one folder and regi
 
 ---
 
+## 🌾 Farmer Profile, Loan Lifecycle, Bank Grievance Routing & Deep-Linking
+
+KisanVerify includes comprehensive modules for multi-asset farmer profiling, loan application status transparency, institutional bank grievance workflows, and deterministic report deep-linking:
+
+```
++----------------------------------------------------------------------------------------------------+
+|                         EXTENDED FINANCIAL TRANSPARENCY MODULES                                    |
++-----------------------------------+-----------------------------------+----------------------------+
+|  Multi-Asset Farmer Profile       |  Loan Application Lifecycle       |  Bank-Routed Grievances    |
++-----------------------------------+-----------------------------------+----------------------------+
+| - Multi-land parcels (owned/rent) | - 4-stage lifecycle stepper:      | - Automatic bank routing   |
+| - Multi-crop entries per season   |   Applied -> Review ->            |   (SBI, CRGB, Coop Bank)   |
+| - Multi-bank accounts (1 primary) |   Sanctioned -> Disbursed         | - Bank officer live action |
+| - Verhoeff Aadhaar verification   | - "Not sanctioned yet" state      |   (Ack, Request, Resolve)  |
+| - Masked PAN (ABCDE****F)         | - Progressive document meter      | - Farmer reply workflow    |
+| - Zero storage of full identities | - Deterministic statutory reasons | - Audit trail timeline     |
++-----------------------------------+-----------------------------------+----------------------------+
+```
+
+### 1. Editable Farmer Profile (`/farmer/profile`)
+- **Multiple Land Parcels (`LandParcel`)**: Farmers can manage multiple land holdings across villages and survey/khasra numbers, specifying ownership type (`owned`, `tenant-rented`, `sharecropper`, `other`), area in acres or hectares, irrigation infrastructure, and lease start/end dates.
+- **Multiple Crops per Parcel/Season (`CropEntry`)**: Each parcel tracks season-specific crops (e.g. Swarna Paddy in Kharif, Sharbati Wheat in Rabi) with sown area, sowing dates, and harvest milestones.
+- **Multiple Bank Accounts (`BankAccount`)**: Complete bank account management with branch names, IFSC validation, and enforced single-primary designation for DBT and MSP disbursements.
+- **Identity Privacy by Design**:
+  - **Aadhaar**: Never stored or displayed in full. Only the last 4 digits are retained, validated on both client and server using the official **Verhoeff checksum algorithm**.
+  - **PAN**: Masked format (`ABCDE****F`) stored and displayed.
+  - **Bank Accounts**: Displayed with last 4 digits only (`XXXXXX1234`).
+  - Transparent *"Why we ask & how your data is protected"* legal banner displayed directly on the profile form.
+
+### 2. Loan "Not Sanctioned" Lifecycle & Reasons (`/farmer/loans`)
+- **4-Stage Application Stepper**: Visual tracking through `Applied` → `Under Review` → `Sanctioned` (or *"Not Sanctioned Yet (May need review)"*) → `Disbursed`.
+- **Progressive Document Meter**: Itemized checklist (e.g., *"2 of 4 provided (50%)"*) distinguishing uploaded, missing, and expired documents with a direct *"Upload Now"* action to the farmer's document vault.
+- **Deterministic Statutory Reasons**: Clear non-accusatory reason codes (`MISSING_MANDATORY_DOCS`, `RENTED_LAND_LEASE_EXPIRED`, `PROFILE_INCOMPLETE`, `ELIGIBILITY_UNMET`).
+- **Official Legal Citations**: Directly cites the **RBI Master Direction on Kisan Credit Card (KCC)** (*FIDD.CO.FSD.BC.No.6/05.05.010/2018-19*) guaranteeing zero processing fee up to ₹3 Lakh and mandatory written justification for pending applications within 14 days.
+
+### 3. Grievance Routing to Bank/Admin Queue (`/admin/complaints` & `/farmer/grievances`)
+- **Automatic Bank Routing**: Grievances filed by farmers are automatically assigned to the relevant lending bank branch or MSP procurement agency.
+- **Live Bank Officer Console**: Institutional dashboard with bank filter tabs (All, State Bank of India, Chhattisgarh Rajya Gramin Bank, District Central Coop Bank), status filters, and real-time grievance counts.
+- **Full Action Modal**: Officers can Acknowledge, Request Additional Documents, Provide Official Responses, Resolve, or Escalate cases with timestamped notes.
+- **Farmer Interactive Reply**: When a bank requests clarification (`Awaiting Farmer Info`), the farmer sees an actionable prompt in their portal to submit documents or reply directly.
+- **Chronological Audit Trail**: Complete event history (`GrievanceEvent`) with timestamps and officer badges.
+
+### 4. "View Report" Deep-Linking
+- Clicking *"View Report"* from any loan card, MSP procurement audit, or crop insurance claim immediately opens that specific report detail page (`/farmer/reports/:reportId` or `/admin/reports/:reportId`) rather than redirecting to a generic list.
+- Backed by an idempotent backend endpoint `POST /api/v1/reports/get-or-create` and enhanced `GET /api/v1/reports/detail/{report_ref}` supporting both report IDs and record references (`LN-2024-8812`, `REC-PTN-2024-441`, `CLM-PMFBY-2024-7711`).
+
+---
+
+## 🌐 Production Deployment Architecture
+
+KisanVerify is deployed across high-availability cloud platforms:
+
+| Component | Platform | URL / Configuration | Notes |
+| :--- | :--- | :--- | :--- |
+| **Backend API** | **Render** | `https://kishanverify.onrender.com` | FastAPI backend with SQLite/PostgreSQL, ReportLab PDF, and Gemini AI. |
+| **Frontend SPA** | **Vercel** / **Render** | `https://kishanverify.vercel.app` (or custom domain) | React 18 + Vite production build with SPA rewrite fallback to `/index.html`. |
+
+### Resolving Vercel `404 DEPLOYMENT_NOT_FOUND`
+If visiting `https://kishanverify.vercel.app` displays `404 DEPLOYMENT_NOT_FOUND`:
+1. **Repository Linkage**: In your Vercel Dashboard, ensure the GitHub repository `yaminii-sahu/KishanVerify` is imported and assigned to the project name `kishanverify`. (If the project was created under `kishan-verify`, add the domain alias `kishanverify.vercel.app` under **Project Settings → Domains**).
+2. **Root Directory Setting**: In Vercel Project Settings, set **Root Directory** to `frontend` (or keep root with Build Command: `npm run build` and Output Directory: `frontend/dist`).
+3. **Environment Variable**: Set `VITE_API_URL=https://kishanverify.onrender.com` in Vercel Project Settings so the frontend communicates with the active production backend.
+4. **Trigger Deployment**: In Vercel, click **Deployments → Redeploy** (or push any commit to `main`) to generate the initial production build.
+
+---
+
 ## 🎬 End-to-End Demo Walkthrough
 
 1. **Login & Role Selection**:
