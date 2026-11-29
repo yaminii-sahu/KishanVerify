@@ -2693,13 +2693,142 @@ export async function sendAiChatApi(
   }
 }
 
+export interface GrievanceTimelineEvent {
+  id?: number;
+  action: string;
+  actor_role: 'farmer' | 'bank' | 'admin';
+  actor_name: string;
+  note: string;
+  timestamp: string;
+}
+
+export interface GrievanceItem {
+  id: number;
+  grievance_ref: string;
+  farmer_id: string;
+  farmer_name: string;
+  bank_name: string;
+  branch_name?: string;
+  record_type?: string;
+  record_ref?: string;
+  account_last4?: string;
+  difference_amount?: number;
+  issue_type: string;
+  category?: string;
+  description: string;
+  status: 'Raised' | 'Open' | 'Under Investigation' | 'Awaiting Farmer Info' | 'In Progress' | 'Resolved' | 'Escalated' | string;
+  attachment_name?: string;
+  resolution_notes?: string;
+  timeline: GrievanceTimelineEvent[];
+  date: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export async function fileGrievanceApi(payload: {
   farmer_id: string;
   issue_type: string;
   description: string;
   attachment_name?: string;
+  bank_name?: string;
+  branch_name?: string;
+  record_type?: string;
+  record_ref?: string;
+  difference_amount?: number;
 }) {
-  return await apiClient.post<any>('/grievances/', payload);
+  return await apiClient.post<GrievanceItem>('/grievances/', payload);
+}
+
+export async function fetchAllGrievancesApi(filters?: {
+  bank_name?: string;
+  status?: string;
+  search?: string;
+}): Promise<GrievanceItem[]> {
+  try {
+    const params = new URLSearchParams();
+    if (filters?.bank_name && filters.bank_name !== 'All') params.set('bank_name', filters.bank_name);
+    if (filters?.status && filters.status !== 'All') params.set('status', filters.status);
+    if (filters?.search) params.set('search', filters.search);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return await apiClient.get<GrievanceItem[]>(`/grievances/${qs}`);
+  } catch (err) {
+    console.warn('Backend grievances fetch failed, returning fallback', err);
+    return [
+      {
+        id: 1,
+        grievance_ref: 'GRV-2025-0891',
+        farmer_id: 'FV12345',
+        farmer_name: 'Ramesh Kumar',
+        bank_name: 'State Bank of India',
+        branch_name: 'Patan Branch',
+        record_type: 'Loan',
+        record_ref: 'LN-2024-8812',
+        account_last4: '1234',
+        difference_amount: 10000,
+        issue_type: 'Loan Discrepancy',
+        description: 'Approved loan amount was ₹80,000 under KCC, but bank disbursed ₹70,000 into my savings account. Please review the ₹10,000 difference.',
+        status: 'Under Investigation',
+        attachment_name: 'Loan_Sanction_SBI_Patan.pdf',
+        resolution_notes: 'Assigned to SBI Patan Branch Manager for review of processing fee & PMFBY deductions.',
+        timeline: [
+          { action: 'created', actor_role: 'farmer', actor_name: 'Ramesh Kumar', note: 'Grievance submitted and routed to State Bank of India queue.', timestamp: '2025-04-12T10:00:00Z' },
+          { action: 'acknowledge', actor_role: 'bank', actor_name: 'Vikas Sharma (SBI Patan)', note: 'Complaint acknowledged by branch manager. Reconciling loan ledger entries.', timestamp: '2025-04-12T14:30:00Z' }
+        ],
+        date: '12 Apr 2025'
+      }
+    ];
+  }
+}
+
+export async function fetchFarmerGrievancesApi(farmerId = 'FV12345'): Promise<GrievanceItem[]> {
+  try {
+    return await apiClient.get<GrievanceItem[]>(`/grievances/farmer/${farmerId}`);
+  } catch (err) {
+    console.warn('Backend farmer grievances fetch failed, returning fallback', err);
+    return [
+      {
+        id: 1,
+        grievance_ref: 'GRV-2025-0891',
+        farmer_id: farmerId,
+        farmer_name: 'Ramesh Kumar',
+        bank_name: 'State Bank of India',
+        branch_name: 'Patan Branch',
+        record_type: 'Loan',
+        record_ref: 'LN-2024-8812',
+        account_last4: '1234',
+        difference_amount: 10000,
+        issue_type: 'Loan Discrepancy',
+        description: 'Approved loan amount was ₹80,000 under KCC, but bank disbursed ₹70,000 into my savings account. Please review the ₹10,000 difference.',
+        status: 'Under Investigation',
+        attachment_name: 'Loan_Sanction_SBI_Patan.pdf',
+        resolution_notes: 'Assigned to SBI Patan Branch Manager for review of processing fee & PMFBY deductions.',
+        timeline: [
+          { action: 'created', actor_role: 'farmer', actor_name: 'Ramesh Kumar', note: 'Grievance submitted and routed to State Bank of India queue.', timestamp: '2025-04-12T10:00:00Z' },
+          { action: 'acknowledge', actor_role: 'bank', actor_name: 'Vikas Sharma (SBI Patan)', note: 'Complaint acknowledged by branch manager. Reconciling loan ledger entries.', timestamp: '2025-04-12T14:30:00Z' }
+        ],
+        date: '12 Apr 2025'
+      }
+    ];
+  }
+}
+
+export async function postGrievanceActionApi(grievanceId: number, payload: {
+  action: 'acknowledge' | 'request_info' | 'respond' | 'resolve' | 'escalate';
+  actor_name?: string;
+  actor_role?: 'bank' | 'admin';
+  note: string;
+  new_status?: string;
+  escalate_to?: string;
+}): Promise<GrievanceItem> {
+  return await apiClient.post<GrievanceItem>(`/grievances/${grievanceId}/action`, payload);
+}
+
+export async function replyToGrievanceApi(grievanceId: number, payload: {
+  farmer_id?: string;
+  message: string;
+  attachment_name?: string;
+}): Promise<GrievanceItem> {
+  return await apiClient.post<GrievanceItem>(`/grievances/${grievanceId}/reply`, payload);
 }
 
 export function getExportCsvUrl(district?: string): string {

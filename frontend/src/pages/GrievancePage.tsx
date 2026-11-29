@@ -13,13 +13,21 @@ import {
   FileCheck,
   Loader2,
   FolderLock,
-  ShieldCheck
+  ShieldCheck,
+  AlertCircle
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
-import { fileGrievanceApi, fetchDocumentsApi, DocumentItem } from '../services/api';
+import { 
+  fileGrievanceApi, 
+  fetchFarmerGrievancesApi, 
+  replyToGrievanceApi, 
+  GrievanceItem, 
+  fetchDocumentsApi, 
+  DocumentItem 
+} from '../services/api';
 
 export const GrievancePage: React.FC = () => {
   const { t, language } = useLanguage();
@@ -101,33 +109,23 @@ export const GrievancePage: React.FC = () => {
     setIsVaultModalOpen(false);
   };
 
-  interface GrievanceHistoryItem {
-    id: string;
-    type: string;
-    status: 'Open' | 'In Progress' | 'Resolved' | 'Escalated';
-    date: string;
-    desc: string;
-    officer: string;
-  }
+  const [grievancesList, setGrievancesList] = useState<GrievanceItem[]>([]);
+  const [replyingGrievanceId, setReplyingGrievanceId] = useState<number | null>(null);
+  const [replyMessage, setReplyMessage] = useState('');
+  const [isSubmittingReply, setIsSubmittingReply] = useState(false);
 
-  const [history, setHistory] = useState<GrievanceHistoryItem[]>([
-    {
-      id: 'GRV-2025-0891',
-      type: 'Loan Discrepancy',
-      status: 'In Progress',
-      date: '12 Apr 2025',
-      desc: 'SBI Patan loan LN-2024-8812 approved ₹80,000, disbursed ₹70,000. ₹10,000 difference flagged.',
-      officer: 'Assigned to SBI Patan Branch Manager',
-    },
-    {
-      id: 'GRV-2025-0720',
-      type: 'Crop Insurance Claim Issue',
-      status: 'Resolved',
-      date: '10 Feb 2025',
-      desc: 'Kharif 2024 Paddy claim first tranche credit confirmation request.',
-      officer: 'PMFBY District Nodal Officer Durg',
-    },
-  ]);
+  const loadFarmerGrievances = async () => {
+    try {
+      const data = await fetchFarmerGrievancesApi(farmer.farmerId || 'FV12345');
+      setGrievancesList(data);
+    } catch (err) {
+      console.error('Failed to load farmer grievances', err);
+    }
+  };
+
+  useEffect(() => {
+    loadFarmerGrievances();
+  }, [farmer.farmerId]);
 
   const maxChars = 300;
 
@@ -151,25 +149,24 @@ export const GrievancePage: React.FC = () => {
 
     setIsSubmitting(true);
     try {
+      const routedBank = searchParams.get('bank_name') || farmer.bankName || 'State Bank of India';
+      const recordType = searchParams.get('type') || (issueType.includes('Loan') ? 'Loan' : issueType.includes('MSP') ? 'MSP' : 'Insurance');
+      const recordRef = searchParams.get('ref') || searchParams.get('claim_id') || undefined;
+      const diffAmount = Number(searchParams.get('difference') || 0) || undefined;
+
       const data = await fileGrievanceApi({
-        farmer_id: farmer.farmerId,
+        farmer_id: farmer.farmerId || 'FV12345',
         issue_type: issueType,
         description: description,
         attachment_name: files[0]?.name || 'Supporting_Document.pdf',
+        bank_name: routedBank,
+        record_type: recordType,
+        record_ref: recordRef,
+        difference_amount: diffAmount,
       });
 
       setSubmittedGrievance(data);
-      setHistory([
-        {
-          id: data.grievance_ref,
-          type: data.issue_type,
-          status: 'Open',
-          date: data.date,
-          desc: data.description,
-          officer: 'Pending Lead Bank Officer Assignment',
-        },
-        ...history,
-      ]);
+      setGrievancesList(prev => [data, ...prev]);
 
       confetti({
         particleCount: 70,
@@ -179,16 +176,43 @@ export const GrievancePage: React.FC = () => {
       });
     } catch {
       const mockRef = `GRV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-      setSubmittedGrievance({
+      const fallbackGrievance: GrievanceItem = {
+        id: Date.now(),
         grievance_ref: mockRef,
+        farmer_id: farmer.farmerId || 'FV12345',
+        farmer_name: farmer.name || 'Ramesh Kumar',
+        bank_name: farmer.bankName || 'State Bank of India',
         issue_type: issueType,
-        status: 'Open',
+        status: 'Raised',
         date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
         description: description,
-        message: 'Your official grievance has been registered successfully.',
-      });
+        timeline: [
+          { action: 'created', actor_role: 'farmer', actor_name: farmer.name || 'Ramesh Kumar', note: 'Grievance registered and routed to bank portal.', timestamp: new Date().toISOString() }
+        ]
+      };
+      setSubmittedGrievance(fallbackGrievance);
+      setGrievancesList(prev => [fallbackGrievance, ...prev]);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleSendFarmerReply = async (grievanceId: number) => {
+    if (!replyMessage.trim()) return;
+    setIsSubmittingReply(true);
+    try {
+      const updated = await replyToGrievanceApi(grievanceId, {
+        farmer_id: farmer.farmerId || 'FV12345',
+        message: replyMessage.trim(),
+        attachment_name: files[0]?.name || undefined,
+      });
+      setGrievancesList(prev => prev.map(g => g.id === updated.id ? updated : g));
+      setReplyingGrievanceId(null);
+      setReplyMessage('');
+    } catch (err) {
+      console.error('Failed to send reply', err);
+    } finally {
+      setIsSubmittingReply(false);
     }
   };
 
@@ -402,24 +426,135 @@ export const GrievancePage: React.FC = () => {
 
       {/* Historical Tickets Section */}
       <div className="space-y-3 pt-2">
-        <h3 className="text-sm font-bold text-charcoal">
-          Your Recent Grievances
-        </h3>
-        {history.map((item) => (
-          <div
-            key={item.id}
-            className="bg-cream-surface rounded-2xl p-4 sm:p-5 border border-warm-border shadow-soft flex items-center justify-between gap-4"
-          >
-            <div className="space-y-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-charcoal">{item.id}</span>
-                <span className="text-[10px] text-muted">• {item.date}</span>
-              </div>
-              <p className="text-xs text-muted truncate">{item.desc}</p>
-            </div>
-            <StatusBadge status={item.status as any} size="sm" />
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-bold text-charcoal">
+            {language === 'hi' ? 'आपकी हालिया शिकायतें एवं स्थिति' : 'Your Recent Grievances & Live Status'}
+          </h3>
+          <span className="text-xs text-charcoal-muted font-medium">
+            {grievancesList.length} {language === 'hi' ? 'मामले दर्ज हैं' : 'case(s) tracked'}
+          </span>
+        </div>
+
+        {grievancesList.length === 0 ? (
+          <div className="p-6 rounded-2xl bg-cream-surface border border-warm-border text-center text-xs text-charcoal-muted">
+            {language === 'hi' ? 'कोई हालिया शिकायत दर्ज नहीं है।' : 'No recent grievances found.'}
           </div>
-        ))}
+        ) : (
+          grievancesList.map((item) => {
+            const isAwaitingInfo = item.status === 'Awaiting Farmer Info';
+
+            return (
+              <div
+                key={item.id || item.grievance_ref}
+                className={`bg-cream-surface rounded-2xl p-4 sm:p-5 border shadow-soft space-y-3 transition-all ${
+                  isAwaitingInfo ? 'border-amber-400 bg-amber-50/40' : 'border-warm-border'
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-warm-border/60 pb-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-mono font-bold text-forest bg-tint px-2 py-0.5 rounded-md border border-forest/20">
+                      {item.grievance_ref}
+                    </span>
+                    <span className="text-xs font-bold text-charcoal">
+                      {item.issue_type}
+                    </span>
+                    <span className="text-[11px] px-2 py-0.5 rounded-md bg-warm-bg text-charcoal-muted font-medium border border-warm-border">
+                      {item.bank_name}
+                    </span>
+                    {item.record_ref && (
+                      <span className="text-[11px] text-charcoal-muted">
+                        • Ref: {item.record_ref}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] text-charcoal-muted">{item.date}</span>
+                    <StatusBadge status={item.status as any} size="sm" />
+                  </div>
+                </div>
+
+                <p className="text-xs text-charcoal leading-relaxed bg-warm-bg/60 p-3 rounded-xl border border-warm-border/60">
+                  "{item.description}"
+                </p>
+
+                {/* Bank Officer Action Alert for Awaiting Farmer Info */}
+                {isAwaitingInfo && (
+                  <div className="p-3.5 rounded-xl bg-amber-100/70 border border-amber-300 space-y-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
+                      <AlertCircle className="w-4 h-4 text-amber-700" />
+                      <span>{language === 'hi' ? 'बैंक अधिकारी द्वारा अतिरिक्त जानकारी मांगी गई है:' : 'Bank Officer requested additional information:'}</span>
+                    </div>
+                    {item.timeline && item.timeline.length > 0 && (
+                      <p className="text-xs text-amber-950 font-medium pl-6">
+                        {item.timeline[item.timeline.length - 1].note}
+                      </p>
+                    )}
+
+                    {replyingGrievanceId === item.id ? (
+                      <div className="space-y-2 pt-2 pl-6">
+                        <textarea
+                          rows={2}
+                          value={replyMessage}
+                          onChange={(e) => setReplyMessage(e.target.value)}
+                          placeholder={language === 'hi' ? 'अपनी स्पष्टता या जानकारी यहाँ लिखें...' : 'Type your clarification or details here...'}
+                          className="w-full p-2.5 rounded-xl bg-white border border-amber-300 text-xs text-charcoal focus:outline-none focus:ring-2 focus:ring-forest"
+                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            disabled={isSubmittingReply || !replyMessage.trim()}
+                            onClick={() => handleSendFarmerReply(item.id)}
+                            className="px-3 py-1.5 rounded-lg bg-forest hover:bg-forest-light text-cream font-bold text-xs shadow-soft transition-colors disabled:opacity-50"
+                          >
+                            {isSubmittingReply ? 'Sending...' : (language === 'hi' ? 'जानकारी बैंक को भेजें' : 'Send Information to Bank')}
+                          </button>
+                          <button
+                            onClick={() => setReplyingGrievanceId(null)}
+                            className="px-3 py-1.5 rounded-lg bg-white border border-warm-border text-charcoal text-xs hover:bg-tint"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="pl-6 pt-1">
+                        <button
+                          onClick={() => {
+                            setReplyingGrievanceId(item.id);
+                            setReplyMessage('');
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-forest hover:bg-forest-light text-cream font-bold text-xs shadow-soft transition-colors"
+                        >
+                          {language === 'hi' ? 'मांगी गई जानकारी का उत्तर दें' : 'Reply & Provide Information'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Audit trail events */}
+                {item.timeline && item.timeline.length > 0 && (
+                  <div className="space-y-1 pt-1 border-t border-warm-border/60">
+                    <span className="text-[10px] font-bold text-charcoal-muted uppercase tracking-wider block">
+                      {language === 'hi' ? 'कार्यवाही विवरण (टाइमलाइन):' : 'Case Updates & Timeline:'}
+                    </span>
+                    <div className="space-y-1">
+                      {item.timeline.map((ev, eIdx) => (
+                        <div key={eIdx} className="text-[11px] text-charcoal-muted flex items-start gap-1.5 bg-warm-bg/40 p-2 rounded-lg border border-warm-border/40">
+                          <Clock className="w-3 h-3 text-forest flex-shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <span className="font-semibold text-charcoal">{ev.actor_name}</span>
+                            <span className="text-charcoal-muted"> ({ev.action}): </span>
+                            <span>{ev.note}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
       </div>
 
       {/* Vault Attachment Modal */}

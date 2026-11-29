@@ -43,13 +43,14 @@ def get_admin_dashboard_stats(
 
     pending_grievances = db.query(Grievance).filter(Grievance.farmer_id.in_(farmer_ids), Grievance.status.in_(["Open", "In Progress"])).count() if farmer_ids else 0
 
-    # Base scale for realistic dashboard experience
-    base_multiplier = 420 if (not district or district.lower() == "all" or district.lower() == "durg") else 80
+    real_pending = db.query(Grievance).filter(
+        Grievance.status.in_(["Raised", "Open", "In Progress", "Under Investigation", "Awaiting Farmer Info"])
+    ).count()
 
     total_records = 2480 if (not district or district.lower() == "all") else 1248
     verified_count = 2180 if (not district or district.lower() == "all") else 1102
     discrepancies_count = 300 if (not district or district.lower() == "all") else 146
-    pending_complaints = 125 if (not district or district.lower() == "all") else 32
+    pending_complaints = real_pending
 
     return {
         "district": district or "All",
