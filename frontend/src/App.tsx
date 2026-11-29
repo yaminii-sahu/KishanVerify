@@ -11,6 +11,7 @@ import { AdminLayout } from './layouts/AdminLayout';
 import { SplashPage } from './pages/SplashPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { LoginPage } from './pages/LoginPage';
+import { SignupPage } from './pages/SignupPage';
 import { FarmerHomePage } from './pages/FarmerHomePage';
 import { SchemesPage } from './pages/SchemesPage';
 import { LoanVerificationPage } from './pages/LoanVerificationPage';
@@ -60,6 +61,7 @@ export default function App() {
             <Route path="/splash" element={<SplashPage />} />
             <Route path="/onboarding" element={<OnboardingPage />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<SignupPage />} />
 
             {/* Farmer Portal (Mobile Bottom Tab Bar + Desktop Sidebar Layout) */}
             <Route path="/farmer" element={<FarmerLayout />}>

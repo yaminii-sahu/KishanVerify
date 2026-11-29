@@ -1,4 +1,4 @@
-export type Role = 'farmer' | 'admin' | 'guest';
+export type Role = 'farmer' | 'bank_officer' | 'admin' | 'guest';
 
 export type SupportedLanguage = 
   | 'en' 
@@ -18,9 +18,18 @@ export type Language = SupportedLanguage | string;
 export interface User {
   id: string;
   name: string;
+  full_name?: string;
   phone: string;
+  mobile?: string | null;
+  email?: string | null;
   role: Role;
+  bank_id?: string | null;
+  preferred_language?: string;
   farmerId?: string;
+  farmer_ref?: string | null;
+  is_demo?: boolean;
+  mobile_verified?: boolean;
+  email_verified?: boolean;
 }
 
 export interface FarmerProfile {
