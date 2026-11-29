@@ -5,10 +5,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.core.auth_deps import canonical_bank, require_role
 from app.core.database import get_db
-from app.models.models import Farmer, Loan, MSPRecord, InsuranceRecord, Grievance, CallbackRequest, ToolAuditLog
+from app.models.models import Farmer, Loan, MSPRecord, InsuranceRecord, Grievance, CallbackRequest, ToolAuditLog, User
 
-router = APIRouter(prefix="/admin", tags=["Bank & Admin Console"])
+router = APIRouter(
+    prefix="/admin",
+    tags=["Bank & Admin Console"],
+    dependencies=[Depends(require_role("bank_officer", "admin"))],
+)
 
 class CaseResolveRequest(BaseModel):
     status: str # "Verified", "Resolved", "Escalated"
@@ -66,6 +71,7 @@ def list_admin_cases(
     district: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
+    current_user: User = Depends(require_role("bank_officer", "admin")),
     db: Session = Depends(get_db)
 ):
     """
@@ -146,6 +152,11 @@ def list_admin_cases(
     # Filter status if specified
     if status and status.lower() != "all":
         cases = [c for c in cases if c["status"].lower() == status.lower()]
+
+    # Bank officers only see cases belonging to their assigned bank
+    if current_user.role == "bank_officer":
+        officer_bank = canonical_bank(current_user.bank_id)
+        cases = [c for c in cases if canonical_bank(c.get("bank_name")) == officer_bank]
 
     return cases
 

@@ -17,9 +17,14 @@ from app.services.verification_engine import (
     OFFICIAL_MSP_RULES,
     OFFICIAL_LOAN_RULES,
 )
+from app.core.auth_deps import get_current_user
 from app.models.models import Farmer, Loan, MSPRecord, InsuranceRecord, RuleSource
 
-router = APIRouter(prefix="/verify", tags=["Verification Engine"])
+router = APIRouter(
+    prefix="/verify",
+    tags=["Verification Engine"],
+    dependencies=[Depends(get_current_user)],
+)
 
 @router.post("/loan", response_model=LoanVerificationOutput)
 def verify_loan_endpoint(req: LoanVerifyRequest, db: Session = Depends(get_db)):

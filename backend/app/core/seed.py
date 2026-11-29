@@ -8,7 +8,10 @@ if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
 
 from sqlalchemy import text
+import datetime
+from app.core.config import settings
 from app.core.database import Base, engine, SessionLocal
+from app.core.security import hash_password
 from app.models.models import (
     User,
     Farmer,
@@ -1751,6 +1754,97 @@ def enrich_farmer_profile_lands_and_banks(db, farmer):
         db.add(app1)
         db.commit()
 
+
+def ensure_demo_users_auth(db):
+    """Ensure seeded demo users have Argon2id hashed passwords, E.164 mobile, bank_id, and demo flags."""
+    now_utc = datetime.datetime.utcnow()
+
+    # 1. Demo Farmer (ramesh)
+    ramesh_user = db.query(User).filter(User.username == "ramesh").first()
+    if ramesh_user:
+        changed = False
+        if not ramesh_user.hashed_password.startswith("$argon2"):
+            ramesh_user.hashed_password = hash_password(settings.DEMO_FARMER_PASSWORD)
+            changed = True
+        if not ramesh_user.full_name:
+            ramesh_user.full_name = "Ramesh Kumar"
+            changed = True
+        if not ramesh_user.mobile:
+            ramesh_user.mobile = "+919876543210"
+            changed = True
+        if not ramesh_user.is_demo:
+            ramesh_user.is_demo = True
+            changed = True
+        if not ramesh_user.mobile_verified_at:
+            ramesh_user.mobile_verified_at = now_utc
+            changed = True
+        if changed:
+            db.commit()
+
+    # 2. Demo Bank Officer (migrate legacy admin_sbi -> officer_sbi)
+    officer_user = db.query(User).filter(User.username.in_(["officer_sbi", "admin_sbi"])).first()
+    if officer_user:
+        changed = False
+        if officer_user.username == "admin_sbi":
+            officer_user.username = "officer_sbi"
+            changed = True
+        if officer_user.role != "bank_officer":
+            officer_user.role = "bank_officer"
+            changed = True
+        if not officer_user.bank_id:
+            officer_user.bank_id = "State Bank of India"
+            changed = True
+        if not officer_user.full_name:
+            officer_user.full_name = "Vikas Sharma (SBI Durg)"
+            changed = True
+        if not officer_user.hashed_password.startswith("$argon2"):
+            officer_user.hashed_password = hash_password(settings.DEMO_OFFICER_PASSWORD)
+            changed = True
+        if not officer_user.is_demo:
+            officer_user.is_demo = True
+            changed = True
+        if not officer_user.email_verified_at:
+            officer_user.email_verified_at = now_utc
+            changed = True
+        if changed:
+            db.commit()
+    else:
+        db.add(User(
+            username="officer_sbi",
+            full_name="Vikas Sharma (SBI Durg)",
+            mobile="+919123456789",
+            email="officer.durg@sbi.co.in",
+            hashed_password=hash_password(settings.DEMO_OFFICER_PASSWORD),
+            role="bank_officer",
+            bank_id="State Bank of India",
+            preferred_language="en",
+            is_active=True,
+            is_demo=True,
+            email_verified_at=now_utc,
+        ))
+        db.commit()
+
+    # 3. Demo System Admin (admin_kv)
+    admin_user = db.query(User).filter(User.username == "admin_kv").first()
+    if not admin_user:
+        db.add(User(
+            username="admin_kv",
+            full_name="KisanVerify System Admin",
+            email="admin@kisanverify.local",
+            hashed_password=hash_password(settings.DEMO_ADMIN_PASSWORD),
+            role="admin",
+            preferred_language="en",
+            is_active=True,
+            is_demo=True,
+            email_verified_at=now_utc,
+        ))
+        db.commit()
+    elif not admin_user.hashed_password.startswith("$argon2"):
+        admin_user.hashed_password = hash_password(settings.DEMO_ADMIN_PASSWORD)
+        admin_user.is_demo = True
+        admin_user.email_verified_at = admin_user.email_verified_at or now_utc
+        db.commit()
+
 def seed_database():
     print("Creating all database tables...")
     Base.metadata.create_all(bind=engine)
@@ -1786,25 +1880,53 @@ def seed_database():
             enrich_farmer_loans(db, farmer_exists)
             seed_demo_msp_events(db)
             enrich_farmer_profile_lands_and_banks(db, farmer_exists)
+            ensure_demo_users_auth(db)
             print("Database already seeded with demo data.")
             return
 
         print("Seeding synthetic demo data for KisanVerify...")
 
         # 1. Users
+        now_utc = datetime.datetime.utcnow()
         users = [
             User(
                 username="ramesh",
+                full_name="Ramesh Kumar",
+                mobile="+919876543210",
                 email="ramesh.kumar@example.com",
-                hashed_password="demo_password_hash",
+                hashed_password=hash_password(settings.DEMO_FARMER_PASSWORD),
                 role="farmer",
+                preferred_language="hi",
+                is_active=True,
+                is_demo=True,
+                mobile_verified_at=now_utc,
+                email_verified_at=now_utc,
                 farmer_ref="FV12345",
             ),
             User(
-                username="admin_sbi",
+                username="officer_sbi",
+                full_name="Vikas Sharma (SBI Durg)",
+                mobile="+919123456789",
                 email="officer.durg@sbi.co.in",
-                hashed_password="demo_password_hash",
+                hashed_password=hash_password(settings.DEMO_OFFICER_PASSWORD),
+                role="bank_officer",
+                bank_id="State Bank of India",
+                preferred_language="en",
+                is_active=True,
+                is_demo=True,
+                email_verified_at=now_utc,
+                farmer_ref=None,
+            ),
+            User(
+                username="admin_kv",
+                full_name="KisanVerify System Admin",
+                email="admin@kisanverify.local",
+                hashed_password=hash_password(settings.DEMO_ADMIN_PASSWORD),
                 role="admin",
+                preferred_language="en",
+                is_active=True,
+                is_demo=True,
+                email_verified_at=now_utc,
                 farmer_ref=None,
             ),
         ]

@@ -4,8 +4,9 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 import datetime
 
+from app.core.auth_deps import assert_farmer_access, get_current_user
 from app.core.database import get_db
-from app.models.models import Farmer, Loan, LoanProduct, Document, RuleSource, LoanEvent, LandParcel, BankAccount, LoanApplication
+from app.models.models import Farmer, Loan, LoanProduct, Document, RuleSource, LoanEvent, LandParcel, BankAccount, LoanApplication, User
 from app.services.loan_eligibility import (
     evaluate_loan_eligibility,
     LoanEligibilityResult,
@@ -14,7 +15,11 @@ from app.services.loan_eligibility import (
 from app.services.verification_engine import verify_loan
 from app.i18n import get_locale, localize_loan_reason, LOAN_REASONS
 
-router = APIRouter(prefix="/loans", tags=["Loans & Loan Products"])
+router = APIRouter(
+    prefix="/loans",
+    tags=["Loans & Loan Products"],
+    dependencies=[Depends(get_current_user)],
+)
 
 class LoanProductResponse(BaseModel):
     id: int
@@ -348,17 +353,19 @@ def list_loan_reasons(locale: str = Depends(get_locale)):
 
 @router.get("/me", response_model=MyLoansResponse)
 def get_my_loans(
-    farmer_id: Optional[str] = Query("FV12345", description="Current logged in farmer ID"),
+    farmer_id: Optional[str] = Query(None, description="Current logged in farmer ID"),
     status: Optional[str] = Query(None, description="Filter by status: Verified, Needs Review, Not Verified"),
     locale: str = Depends(get_locale),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
     Returns existing loans for the farmer with verification_status, reason_codes, and cited sources.
     """
-    farmer = db.query(Farmer).filter_by(farmer_id=farmer_id).first()
+    resolved = assert_farmer_access(current_user, farmer_id)
+    farmer = db.query(Farmer).filter_by(farmer_id=resolved or "FV12345").first()
     if not farmer:
-        raise HTTPException(status_code=404, detail=f"Farmer '{farmer_id}' not found.")
+        raise HTTPException(status_code=404, detail=f"Farmer '{resolved or farmer_id}' not found.")
 
     basis_rules = get_default_basis_rules(db)
     query = db.query(Loan).filter_by(farmer_id=farmer.id)
@@ -421,17 +428,19 @@ def get_my_loans(
 
 @router.get("/applications/me", response_model=List[LoanApplicationResponse])
 def get_my_loan_applications(
-    farmer_id: Optional[str] = Query("FV12345", description="Current logged in farmer ID"),
+    farmer_id: Optional[str] = Query(None, description="Current logged in farmer ID"),
     locale: str = Depends(get_locale),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
     Returns all loan applications for the farmer with lifecycle stages, missing documents checklist,
     and deterministic reasons (e.g. not sanctioned due to missing lease or pending documents).
     """
-    farmer = db.query(Farmer).filter_by(farmer_id=farmer_id).first()
+    resolved = assert_farmer_access(current_user, farmer_id)
+    farmer = db.query(Farmer).filter_by(farmer_id=resolved or "FV12345").first()
     if not farmer:
-        raise HTTPException(status_code=404, detail=f"Farmer '{farmer_id}' not found.")
+        raise HTTPException(status_code=404, detail=f"Farmer '{resolved or farmer_id}' not found.")
 
     apps = db.query(LoanApplication).filter_by(farmer_id=farmer.id).order_by(LoanApplication.id.desc()).all()
     return [

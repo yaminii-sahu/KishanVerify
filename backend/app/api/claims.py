@@ -13,11 +13,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.core.auth_deps import assert_farmer_access, get_current_user
 from app.core.database import get_db
-from app.models.models import InsuranceRecord, ClaimEvent, Farmer
+from app.models.models import InsuranceRecord, ClaimEvent, Farmer, User
 from app.i18n import get_locale, localize_claim_reason, localize_stage, CLAIM_REASONS
 
-router = APIRouter(prefix="/claims", tags=["Crop Insurance Claims & Timeline"])
+router = APIRouter(
+    prefix="/claims",
+    tags=["Crop Insurance Claims & Timeline"],
+    dependencies=[Depends(get_current_user)],
+)
 
 class ClaimTimelineEvent(BaseModel):
     id: Optional[int] = None
@@ -217,11 +222,16 @@ def get_claim_timeline(
     return compute_claim_timeline(claim, db, threshold_days=threshold_days, locale=locale)
 
 @router.get("/farmer/{farmer_id}")
-def list_farmer_claims(farmer_id: str, db: Session = Depends(get_db)):
+def list_farmer_claims(
+    farmer_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """
     List all crop insurance records for a farmer with status and reference IDs.
     """
-    farmer = db.query(Farmer).filter_by(farmer_id=farmer_id).first()
+    resolved = assert_farmer_access(current_user, farmer_id)
+    farmer = db.query(Farmer).filter_by(farmer_id=resolved).first()
     if not farmer:
         farmer = db.query(Farmer).first()
 

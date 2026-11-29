@@ -6,10 +6,15 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
+from app.core.auth_deps import assert_bank_access, assert_farmer_access, canonical_bank, get_current_user, require_role
 from app.core.database import get_db
-from app.models.models import Grievance, GrievanceEvent, Farmer, Loan, LoanApplication, MSPRecord, InsuranceRecord, BankAccount
+from app.models.models import Grievance, GrievanceEvent, Farmer, Loan, LoanApplication, MSPRecord, InsuranceRecord, BankAccount, User
 
-router = APIRouter(prefix="/grievances", tags=["Grievances & Complaints"])
+router = APIRouter(
+    prefix="/grievances",
+    tags=["Grievances & Complaints"],
+    dependencies=[Depends(get_current_user)],
+)
 
 class GrievanceCreateRequest(BaseModel):
     farmer_id: str = "FV12345"
@@ -84,10 +89,12 @@ def list_all_grievances(
     issue_type: Optional[str] = None,
     bank_name: Optional[str] = None,
     search: Optional[str] = None,
+    current_user: User = Depends(require_role("bank_officer", "admin")),
     db: Session = Depends(get_db)
 ):
     """
     List all grievances with filtering for bank admin console and grievance dashboard.
+    Bank officers only see grievances routed to their assigned bank.
     """
     query = db.query(Grievance)
     
@@ -109,14 +116,22 @@ def list_all_grievances(
         )
 
     records = query.order_by(Grievance.id.desc()).all()
+    if current_user.role == "bank_officer":
+        officer_bank = canonical_bank(current_user.bank_id)
+        records = [g for g in records if canonical_bank(g.bank_name) == officer_bank]
     return [serialize_grievance(g) for g in records]
 
 @router.get("/farmer/{farmer_id}")
-def list_farmer_grievances(farmer_id: str, db: Session = Depends(get_db)):
+def list_farmer_grievances(
+    farmer_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """
     Returns all grievances for a specific farmer with complete event timelines.
     """
-    farmer = db.query(Farmer).filter_by(farmer_id=farmer_id).first()
+    resolved_ref = assert_farmer_access(current_user, farmer_id)
+    farmer = db.query(Farmer).filter_by(farmer_id=resolved_ref).first()
     if not farmer:
         raise HTTPException(status_code=404, detail="Farmer not found")
 
@@ -124,21 +139,35 @@ def list_farmer_grievances(farmer_id: str, db: Session = Depends(get_db)):
     return [serialize_grievance(g) for g in records]
 
 @router.get("/{grievance_id}")
-def get_grievance_detail(grievance_id: int, db: Session = Depends(get_db)):
+def get_grievance_detail(
+    grievance_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """
     Get a single grievance by ID.
     """
     g = db.query(Grievance).filter_by(id=grievance_id).first()
     if not g:
         raise HTTPException(status_code=404, detail="Grievance not found")
+    if current_user.role == "farmer":
+        farmer = db.query(Farmer).filter_by(id=g.farmer_id).first()
+        assert_farmer_access(current_user, farmer.farmer_id if farmer else None)
+    elif current_user.role == "bank_officer":
+        assert_bank_access(current_user, g.bank_name)
     return serialize_grievance(g)
 
 @router.post("/")
-def create_grievance(req: GrievanceCreateRequest, db: Session = Depends(get_db)):
+def create_grievance(
+    req: GrievanceCreateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """
     Creates a new grievance and deterministically routes it to the correct bank queue.
     """
-    farmer = db.query(Farmer).filter_by(farmer_id=req.farmer_id).first()
+    resolved_ref = assert_farmer_access(current_user, req.farmer_id)
+    farmer = db.query(Farmer).filter_by(farmer_id=resolved_ref).first()
     if not farmer:
         farmer = db.query(Farmer).first()
 
@@ -217,6 +246,7 @@ def create_grievance(req: GrievanceCreateRequest, db: Session = Depends(get_db))
 def officer_action_on_grievance(
     grievance_id: int,
     req: GrievanceOfficerActionRequest,
+    current_user: User = Depends(require_role("bank_officer", "admin")),
     db: Session = Depends(get_db)
 ):
     """
@@ -225,6 +255,7 @@ def officer_action_on_grievance(
     g = db.query(Grievance).filter_by(id=grievance_id).first()
     if not g:
         raise HTTPException(status_code=404, detail="Grievance not found")
+    assert_bank_access(current_user, g.bank_name)
 
     action = req.action.lower()
     now_dt = datetime.datetime.utcnow()
@@ -283,6 +314,7 @@ def officer_action_on_grievance(
 def farmer_reply_to_grievance(
     grievance_id: int,
     req: GrievanceFarmerReplyRequest,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
@@ -291,6 +323,9 @@ def farmer_reply_to_grievance(
     g = db.query(Grievance).filter_by(id=grievance_id).first()
     if not g:
         raise HTTPException(status_code=404, detail="Grievance not found")
+    if current_user.role == "farmer":
+        farmer = db.query(Farmer).filter_by(id=g.farmer_id).first()
+        assert_farmer_access(current_user, farmer.farmer_id if farmer else None)
 
     now_dt = datetime.datetime.utcnow()
     farmer_name = g.farmer_name or "Ramesh Kumar"

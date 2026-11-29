@@ -87,3 +87,31 @@ def run_migrations():
             if "record_ref" not in rep_cols:
                 conn.execute(text("ALTER TABLE reports ADD COLUMN record_ref VARCHAR(50) DEFAULT NULL"))
             conn.commit()
+
+        # 7. Users table columns (Auth extension)
+        if "users" in existing_tables:
+            user_cols = [c["name"] for c in inspector.get_columns("users")]
+            if "full_name" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN full_name VARCHAR(100) DEFAULT ''"))
+            if "mobile" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN mobile VARCHAR(20) DEFAULT NULL"))
+            if "bank_id" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN bank_id VARCHAR(100) DEFAULT NULL"))
+            if "preferred_language" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN preferred_language VARCHAR(20) DEFAULT 'hi'"))
+            if "is_active" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN is_active BOOLEAN DEFAULT 1"))
+            if "is_demo" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN is_demo BOOLEAN DEFAULT 0"))
+            if "mobile_verified_at" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN mobile_verified_at TIMESTAMP DEFAULT NULL"))
+            if "email_verified_at" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN email_verified_at TIMESTAMP DEFAULT NULL"))
+            if "failed_login_count" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN failed_login_count INTEGER DEFAULT 0"))
+            if "locked_until" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN locked_until TIMESTAMP DEFAULT NULL"))
+            if "last_login_at" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN last_login_at TIMESTAMP DEFAULT NULL"))
+            conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_mobile ON users (mobile)"))
+            conn.commit()

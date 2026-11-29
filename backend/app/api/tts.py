@@ -9,11 +9,12 @@ Gracefully provides Web Speech API fallback flags when offline.
 import os
 import hashlib
 import io
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse, FileResponse
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 
+from app.core.auth_deps import get_current_user
 from app.services.audio_script import (
     generate_loan_script,
     generate_msp_script,
@@ -24,7 +25,11 @@ from app.services.audio_script import (
     number_to_english_words,
 )
 
-router = APIRouter(prefix="/tts", tags=["Text-to-Speech & Audio Summaries"])
+router = APIRouter(
+    prefix="/tts",
+    tags=["Text-to-Speech & Audio Summaries"],
+    dependencies=[Depends(get_current_user)],
+)
 
 CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "storage", "tts_cache")
 os.makedirs(CACHE_DIR, exist_ok=True)

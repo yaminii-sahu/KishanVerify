@@ -17,12 +17,25 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, index=True)
-    username = Column(String(50), unique=True, index=True, nullable=False)
-    email = Column(String(100), unique=True, index=True, nullable=True)
-    hashed_password = Column(String(200), nullable=False)
-    role = Column(String(20), default="farmer") # "farmer" or "admin"
+    username = Column(String(50), unique=True, index=True, nullable=True)
+    full_name = Column(String(100), nullable=False, default="")
+    mobile = Column(String(20), unique=True, index=True, nullable=True) # E.164 e.g. +919876543210
+    email = Column(String(120), unique=True, index=True, nullable=True)
+    hashed_password = Column(String(255), nullable=False) # Argon2id hash (kept column name for zero-downtime compat)
+    role = Column(String(20), default="farmer") # "farmer", "bank_officer", "admin"
+    bank_id = Column(String(100), nullable=True) # Assigned bank for bank_officer e.g. "State Bank of India"
+    preferred_language = Column(String(20), default="hi")
+    is_active = Column(Boolean, default=True)
+    is_demo = Column(Boolean, default=False)
+    mobile_verified_at = Column(DateTime, nullable=True)
+    email_verified_at = Column(DateTime, nullable=True)
+    failed_login_count = Column(Integer, default=0)
+    locked_until = Column(DateTime, nullable=True)
+    last_login_at = Column(DateTime, nullable=True)
     farmer_ref = Column(String(50), nullable=True) # e.g. "FV12345"
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+    sessions = relationship("RefreshSession", back_populates="user", cascade="all, delete-orphan")
 
 class Farmer(Base):
     __tablename__ = "farmers"
@@ -527,6 +540,79 @@ class ToolAuditLog(Base):
     farmer_id = Column(String(50), nullable=False, index=True)
     outcome = Column(String(50), nullable=False) # "success", "not_found", "unauthorized", "confirmation_required", "error"
     details = Column(String(255), nullable=True) # no personal sensitive data
+
+
+class RefreshSession(Base):
+    __tablename__ = "refresh_sessions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(String(64), unique=True, index=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    token_hash = Column(String(128), unique=True, index=True, nullable=False)
+    user_agent = Column(String(255), nullable=True)
+    ip_address = Column(String(64), nullable=True)
+    remember_me = Column(Boolean, default=False)
+    expires_at = Column(DateTime, nullable=False)
+    revoked_at = Column(DateTime, nullable=True)
+    replaced_by_session_id = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+    user = relationship("User", back_populates="sessions")
+
+
+class OTPToken(Base):
+    __tablename__ = "otp_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    target = Column(String(120), nullable=False, index=True) # E.164 mobile or email
+    channel = Column(String(20), nullable=False) # "mobile" or "email"
+    purpose = Column(String(30), nullable=False) # "verify_mobile", "verify_email", "forgot_password"
+    code_hash = Column(String(128), nullable=False)
+    attempts = Column(Integer, default=0)
+    max_attempts = Column(Integer, default=5)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    token_hash = Column(String(128), unique=True, index=True, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
+class InviteToken(Base):
+    __tablename__ = "invite_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    invite_id = Column(String(64), unique=True, index=True, nullable=False)
+    email = Column(String(120), nullable=False, index=True)
+    role = Column(String(30), nullable=False) # "bank_officer" or "admin"
+    bank_id = Column(String(100), nullable=True)
+    token_hash = Column(String(128), unique=True, index=True, nullable=False)
+    invited_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    expires_at = Column(DateTime, nullable=False)
+    accepted_at = Column(DateTime, nullable=True)
+    revoked_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+
+class AuthAuditLog(Base):
+    __tablename__ = "auth_audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, nullable=True, index=True)
+    action = Column(String(50), nullable=False, index=True)
+    ip_address = Column(String(64), nullable=True)
+    user_agent = Column(String(255), nullable=True)
+    details = Column(JSON, default=dict) # Never store passwords, tokens, OTPs, or reset links
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
 
 
 

@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends, Request
 from typing import Dict, Any, Optional
 from pydantic import BaseModel
 
+from app.core.auth_deps import get_current_user
 from app.core.config import settings
 from app.voice.agent import (
     VoiceTurnRequest,
@@ -23,7 +24,11 @@ from app.voice.auth_privacy import (
     DEMO_VERIFY_PIN,
 )
 
-router = APIRouter(prefix="/voice", tags=["Voice Call Support Agent"])
+router = APIRouter(
+    prefix="/voice",
+    tags=["Voice Call Support Agent"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.get("/status")

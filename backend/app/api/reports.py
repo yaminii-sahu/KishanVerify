@@ -6,13 +6,18 @@ import io
 import datetime
 from typing import Optional
 
+from app.core.auth_deps import assert_farmer_access, get_current_user
 from app.core.database import get_db
-from app.models.models import Farmer, Report, Loan, MSPRecord, InsuranceRecord
+from app.models.models import Farmer, Report, Loan, MSPRecord, InsuranceRecord, User
 from app.services.pdf_generator import generate_verification_pdf
 from app.services.verification_engine import verify_loan, verify_msp, verify_insurance
 from app.i18n import get_locale
 
-router = APIRouter(prefix="/reports", tags=["Reports & PDF Generation"])
+router = APIRouter(
+    prefix="/reports",
+    tags=["Reports & PDF Generation"],
+    dependencies=[Depends(get_current_user)],
+)
 
 class GetOrCreateReportRequest(BaseModel):
     farmer_id: Optional[str] = "FV12345"
@@ -114,11 +119,16 @@ def get_or_create_report(req: GetOrCreateReportRequest, db: Session = Depends(ge
     }
 
 @router.get("/farmer/{farmer_id}")
-def list_farmer_reports(farmer_id: str, db: Session = Depends(get_db)):
+def list_farmer_reports(
+    farmer_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """
     List all generated reports for a farmer with status badges and download links.
     """
-    farmer = db.query(Farmer).filter_by(farmer_id=farmer_id).first()
+    resolved = assert_farmer_access(current_user, farmer_id)
+    farmer = db.query(Farmer).filter_by(farmer_id=resolved).first()
     if not farmer:
         raise HTTPException(status_code=404, detail="Farmer not found")
 

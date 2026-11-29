@@ -1,5 +1,6 @@
 import os
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from app.core.auth_deps import get_current_user
 from app.core.config import settings
 from app.services.ai_simplifier import (
     generate_ai_explanation,
@@ -7,7 +8,11 @@ from app.services.ai_simplifier import (
     ChatResponse,
 )
 
-router = APIRouter(prefix="/ai", tags=["AI Policy Simplifier & Chat"])
+router = APIRouter(
+    prefix="/ai",
+    tags=["AI Policy Simplifier & Chat"],
+    dependencies=[Depends(get_current_user)],
+)
 
 @router.get("/status")
 def ai_status_endpoint():

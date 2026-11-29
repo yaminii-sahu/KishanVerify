@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, validator
 from sqlalchemy.orm import Session
 
+from app.core.auth_deps import assert_farmer_access, get_current_user
 from app.core.database import get_db
 from app.models.models import (
     Farmer,
@@ -15,6 +16,7 @@ from app.models.models import (
     CropEntry,
     BankAccount,
     ProfileAuditLog,
+    User,
 )
 from app.services.identity_validator import (
     process_aadhaar_input,
@@ -24,7 +26,11 @@ from app.services.identity_validator import (
     compute_profile_completeness,
 )
 
-router = APIRouter(prefix="/farmers", tags=["Farmer Profile, Lands & Bank Accounts"])
+router = APIRouter(
+    prefix="/farmers",
+    tags=["Farmer Profile, Lands & Bank Accounts"],
+    dependencies=[Depends(get_current_user)],
+)
 
 # ---------------------------------------------------------
 # Pydantic Schemas
@@ -389,18 +395,22 @@ def compute_farmer_attention(farmer: Farmer, db: Session) -> AttentionResponse:
 
 @router.get("/me/attention", response_model=AttentionResponse)
 def get_current_farmer_attention(
-    farmer_id: Optional[str] = Query("FV12345"),
+    farmer_id: Optional[str] = Query(None),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    farmer = get_farmer_or_404(db, farmer_id)
+    resolved = assert_farmer_access(current_user, farmer_id)
+    farmer = get_farmer_or_404(db, resolved or "FV12345")
     return compute_farmer_attention(farmer, db)
 
 @router.get("/{farmer_id}/attention", response_model=AttentionResponse)
 def get_farmer_attention_by_id(
     farmer_id: str,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    farmer = get_farmer_or_404(db, farmer_id)
+    resolved = assert_farmer_access(current_user, farmer_id)
+    farmer = get_farmer_or_404(db, resolved)
     return compute_farmer_attention(farmer, db)
 
 # ---------------------------------------------------------
@@ -410,19 +420,23 @@ def get_farmer_attention_by_id(
 @router.get("/me/profile", response_model=FarmerProfileResponse)
 @router.get("/me", response_model=FarmerProfileResponse)
 def get_my_profile(
-    farmer_id: Optional[str] = Query("FV12345"),
+    farmer_id: Optional[str] = Query(None),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    farmer = get_farmer_or_404(db, farmer_id)
+    resolved = assert_farmer_access(current_user, farmer_id)
+    farmer = get_farmer_or_404(db, resolved or "FV12345")
     return build_profile_response(farmer, db)
 
 @router.patch("/me/profile", response_model=FarmerProfileResponse)
 def update_my_profile(
     req: ProfileUpdateRequest,
-    farmer_id: Optional[str] = Query("FV12345"),
+    farmer_id: Optional[str] = Query(None),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    farmer = get_farmer_or_404(db, farmer_id)
+    resolved = assert_farmer_access(current_user, farmer_id)
+    farmer = get_farmer_or_404(db, resolved or "FV12345")
     changes = {}
 
     if req.name is not None:

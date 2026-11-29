@@ -4,17 +4,23 @@ except ImportError:
     fitz = None
 import re
 import io
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 from PIL import Image
+
+from app.core.auth_deps import get_current_user
 
 try:
     import pytesseract
 except ImportError:
     pytesseract = None
 
-router = APIRouter(prefix="/ocr", tags=["Document OCR & Parsing"])
+router = APIRouter(
+    prefix="/ocr",
+    tags=["Document OCR & Parsing"],
+    dependencies=[Depends(get_current_user)],
+)
 
 class LoanOCRExtractResponse(BaseModel):
     bank_name: Optional[str] = None

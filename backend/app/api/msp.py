@@ -13,15 +13,20 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.core.auth_deps import assert_farmer_access, get_current_user
 from app.core.database import get_db
-from app.models.models import MSPRecord, MSPEvent, AdjustmentRule, Farmer
+from app.models.models import MSPRecord, MSPEvent, AdjustmentRule, Farmer, User
 from app.services.verification_engine import (
     cross_check_msp_quantities,
     MSPQuantityCrossCheckOutput,
 )
 from app.i18n import get_locale, localize_msp_reason, localize_stage, MSP_REASONS
 
-router = APIRouter(prefix="/msp", tags=["MSP Records & Procurement"])
+router = APIRouter(
+    prefix="/msp",
+    tags=["MSP Records & Procurement"],
+    dependencies=[Depends(get_current_user)],
+)
 
 class MSPTimelineEvent(BaseModel):
     id: Optional[int] = None
@@ -374,14 +379,16 @@ def get_msp_record_detail(
 @router.get("/farmer/{farmer_id_or_ref}")
 def get_farmer_msp_records(
     farmer_id_or_ref: str,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Lists all MSP procurement records for a farmer."""
+    resolved = assert_farmer_access(current_user, farmer_id_or_ref)
     farmer = None
-    if farmer_id_or_ref.isdigit():
-        farmer = db.query(Farmer).filter_by(id=int(farmer_id_or_ref)).first()
+    if resolved.isdigit():
+        farmer = db.query(Farmer).filter_by(id=int(resolved)).first()
     if not farmer:
-        farmer = db.query(Farmer).filter_by(farmer_id=farmer_id_or_ref).first()
+        farmer = db.query(Farmer).filter_by(farmer_id=resolved).first()
 
     if not farmer:
         farmer = db.query(Farmer).filter_by(farmer_id="FV12345").first()

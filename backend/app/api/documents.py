@@ -13,11 +13,16 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
+from app.core.auth_deps import get_current_user
 from app.core.database import get_db
 from app.models.models import Document
 from app.services.storage import get_storage_backend, validate_and_detect_mime, MAX_FILE_SIZE
 
-router = APIRouter(prefix="/documents", tags=["My Documents Vault"])
+router = APIRouter(
+    prefix="/documents",
+    tags=["My Documents Vault"],
+    dependencies=[Depends(get_current_user)],
+)
 
 VALID_CATEGORIES = ["Identity", "Land", "Bank", "Insurance", "Scheme", "Other"]
 STORAGE_QUOTA_BYTES = 50 * 1024 * 1024 # 50 MB total quota per farmer
